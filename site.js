@@ -116,6 +116,14 @@ window.SITE = {
       only: ['Mitch']
     },
     {
+      id: 'fuel',
+      name: 'Fuel',
+      emoji: '⛽',
+      description: 'Every tank filled, and what each car really uses.',
+      color: 'sun',
+      only: ['Mitch']
+    },
+    {
       id: 'new-tool-template',
       name: 'New Tool Template',
       emoji: '🧪',

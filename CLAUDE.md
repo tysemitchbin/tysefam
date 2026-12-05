@@ -121,6 +121,10 @@ code readable and commented for a non-expert.
   Shelf arrangement, search, ticks and the cooking timer are per device.
   `tools/cookbook/claude-skill/cookbook-recipes/SKILL.md` is a claude.ai skill that makes Claude write
   recipes in the layout `parseText` reads best; update it if the paste format changes.
+- `tools/fuel/`: Mitch's fuel log (`only: ['Mitch']`). `family_items` tool `fuel`, collection `fills`
+  `{car, km, liters, nok?, date, ts, by}`; `car` is `Brus` (Grand Voyager) or `Snøskred` (Outlander).
+  L/100 km and the insights are worked out on the page. Mitch's claude.ai skill `fuel-log` inserts rows
+  straight into the table, so keep those field names.
 - `tools/packing/`: shared packing checklists in `family_items` (tool `packing`: `lists`, `items`, `trip`).
 - `tools/energy/`: Tibber prices + usage per house, plus a Bills list. The page calls the `energy`
   edge function (`supabase/functions/energy/`), which reads Tibber/Elvia tokens from
