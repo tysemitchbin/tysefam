@@ -10,6 +10,7 @@
 
      Saved in Family.store('fuel'):
        fills → { car, km, liters, nok?, date: 'YYYY-MM-DD', ts, by }
+                 date is '' for old tanks nobody wrote a date for
                  car is 'Brus' (Grand Voyager) or 'Snøskred' (Outlander)
      L/100 km, prices and the insights are worked out here, never saved.
      Fills can be typed below, or added by the "fuel-log" Claude skill.
@@ -76,6 +77,7 @@ store.ready.then(() => {
 const CARS = { 'Brus': 'Grand Voyager', 'Snøskred': 'Outlander' };
 const sum = (list, key) => list.reduce((s, f) => s + Number(f[key]), 0);
 const kr = n => Math.round(n).toLocaleString('nb-NO') + ' kr';
+const when = f => Family.esc(f.date || 'No date');
 const oneCar = f => Number(f.liters) / Number(f.km) * 100;
 const stat = (value, label) => `<div class="stat"><b>${value}</b><span>${label}</span></div>`;
 
@@ -91,8 +93,8 @@ function chart(list) {
     ${hi > lo ? `<text x="0" y="${y(lo) + 4}">${lo.toFixed(1)}</text>` : ''}
     <polyline fill="none" stroke="#5d8a5f" stroke-width="2.5" points="${values.map((v, i) => `${x(i)},${y(v)}`).join(' ')}"/>
     ${values.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="#3f5e44"/>`).join('')}
-    <text x="36" y="101">${Family.esc(list[0].date)}</text>
-    <text x="328" y="101" text-anchor="end">${Family.esc(list[list.length - 1].date)}</text>
+    <text x="36" y="101">${when(list[0])}</text>
+    <text x="328" y="101" text-anchor="end">${when(list[list.length - 1])}</text>
   </svg>`;
 }
 
@@ -118,7 +120,7 @@ function carInsights(name, list) {
       : `The last tank used ${Math.abs(diff).toFixed(0)}% ${diff > 0 ? 'more' : 'less'} than usual.`);
     const sorted = [...list].sort((a, b) => oneCar(a) - oneCar(b));
     const best = sorted[0], worst = sorted[sorted.length - 1];
-    notes.push(`Best tank: ${oneCar(best).toFixed(1)} (${Family.esc(best.date)}). Worst: ${oneCar(worst).toFixed(1)} (${Family.esc(worst.date)}).`);
+    notes.push(`Best tank: ${oneCar(best).toFixed(1)} (${when(best)}). Worst: ${oneCar(worst).toFixed(1)} (${when(worst)}).`);
   }
   if (paid.length >= 2) {
     const price = f => f.nok / f.liters;
@@ -127,16 +129,17 @@ function carInsights(name, list) {
   }
   // Winter (Nov–Mar) against the rest of the year, once there are two tanks of each.
   const isWinter = f => ['11', '12', '01', '02', '03'].includes(f.date.slice(5, 7));
-  const winter = list.filter(isWinter), rest = list.filter(f => !isWinter(f));
+  const dated = list.filter(f => f.date);            // seasons and yearly pace need dates
+  const winter = dated.filter(isWinter), rest = dated.filter(f => !isWinter(f));
   if (winter.length >= 2 && rest.length >= 2) {
     const use = l => sum(l, 'liters') / sum(l, 'km') * 100;
     notes.push(`Winter: ${use(winter).toFixed(1)} L/100 km. Rest of the year: ${use(rest).toFixed(1)}.`);
   }
   // A yearly estimate, once the tanks span two months. The first tank's km were
   // driven before the first date, so it's left out.
-  const days = (new Date(last.date) - new Date(list[0].date)) / 86400000;
+  const days = dated.length ? (new Date(dated[dated.length - 1].date) - new Date(dated[0].date)) / 86400000 : 0;
   if (days >= 60) {
-    const later = list.slice(1);
+    const later = dated.slice(1);
     const yearKm = sum(later, 'km') / days * 365;
     let text = `At this pace: about ${Math.round(yearKm / 100) * 100} km a year`;
     if (paid.length) text += ` and ${kr(yearKm * sum(paid, 'nok') / sum(paid, 'km'))} in fuel`;
@@ -169,7 +172,7 @@ store.watch('fills', fills => {
     <h3>${Family.esc(name)} <span class="meta">${CARS[name] || ''}</span></h3>
     <ul class="list">${oldestFirst(cars[name]).reverse().map(f => `
       <li class="item">
-        <div class="txt">${Family.esc(f.date)}<div class="meta">${Family.esc(f.km)} km · ${Family.esc(f.liters)} L${
+        <div class="txt">${when(f)}<div class="meta">${Family.esc(f.km)} km · ${Family.esc(f.liters)} L${
           f.nok ? ` · ${kr(f.nok)} · ${(f.nok / f.liters).toFixed(2)} kr/L` : ''}</div></div>
         <span class="num">${oneCar(f).toFixed(1)}</span>
         <button class="del" data-id="${Family.esc(f.id)}" title="Remove">🗑</button>
