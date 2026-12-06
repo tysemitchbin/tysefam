@@ -1106,6 +1106,7 @@ function showRecipe(id) {
           <button class="chipbtn${logOpen ? ' on' : ''}" id="rvCooked">✅ We made this</button>
           <button class="chipbtn" id="rvLeft">🥡 We ate leftovers</button>
           <button class="chipbtn" id="rvPlan">🗓️ Add to plan</button>
+          <button class="chipbtn" id="rvSend" title="Send this recipe as a message, or copy it">📤 Send recipe</button>
           ${'wakeLock' in navigator ? `<button class="chipbtn${wake ? ' on' : ''}" id="rvWake">📱 ${wake ? 'Screen stays on' : 'Keep screen on'}</button>` : ''}
         </div>
         ${logOpen ? `<div class="logrow">Made it on
@@ -1146,6 +1147,7 @@ function showRecipe(id) {
   box.querySelector('#rvCooked').onclick = () => { logOpen = !logOpen; showRecipe(id); };
   box.querySelector('#rvPlan').onclick = () => openDayPicker(id);
   box.querySelector('#rvPlanTop').onclick = () => openDayPicker(id);
+  box.querySelector('#rvSend').onclick = () => sendText(recipeText(r, serves, factor));
   // Leftovers can be breakfast, lunch or dinner, so this opens the log box with this recipe first.
   box.querySelector('#rvLeft').onclick = () => openLog({ recipeId: id });
   if (logOpen) {
@@ -1188,6 +1190,55 @@ function showRecipe(id) {
   }
   const w = box.querySelector('#rvWake');
   if (w) w.onclick = async () => { await setWake(!wake); showRecipe(id); };
+}
+
+/* The recipe as plain text, to send to someone (📤 Send recipe).
+   Amounts follow the servings you've picked with − / +. Parts of a dish (the meat, the sauce…)
+   keep their headings, and the steps come in cooking order. */
+function recipeText(r, serves, factor) {
+  const out = [r.title.toUpperCase()];
+  if (r.description) out.push(r.description);
+  const facts = [];
+  if (serves) facts.push('Serves ' + serves);
+  else if (r.servings) facts.push('Makes ' + r.servings);
+  const min = realTime(r).min;
+  if (min) facts.push('about ' + fmtMin(min));
+  if (facts.length) out.push(facts.join(' · '));
+
+  const ps = Cook.parts(r, { noGuess: true });   // the recipe as written, not our guesses
+  const heading = p => ps.length > 1 && p.name ? [p.name + ':'] : [];
+  const ings = ps.filter(p => p.ings.length);
+  if (ings.length) {
+    out.push('', 'INGREDIENTS');
+    ings.forEach((p, k) => {
+      if (k && heading(p).length) out.push('');
+      out.push(...heading(p), ...p.ings.map(it => '• ' + Cook.scale(it.line, factor)));
+    });
+  }
+  const steps = ps.filter(p => p.steps.length).sort((a, b) => a.steps[0].i - b.steps[0].i);
+  if (steps.length) {
+    out.push('', 'STEPS');
+    steps.forEach((p, k) => {
+      if (k && heading(p).length) out.push('');
+      out.push(...heading(p), ...p.steps.map((it, n) => (n + 1) + '. ' + it.line));
+    });
+  }
+  if (r.notes) out.push('', 'NOTES', r.notes);
+  const src = safeUrl(r.source);
+  if (src) out.push('', 'Original: ' + src);
+  return out.join('\n');
+}
+
+/* Send some text: on phones this opens the share sheet (Messages, WhatsApp, email, Copy…);
+   on a computer it copies it, ready to paste into a message. */
+async function sendText(text) {
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); toast('📋 Copied: paste it into a message'); }
+    catch (e) { prompt('Copy this:', text); }
+  };
+  if (!navigator.share) return copy();
+  try { await navigator.share({ text }); }
+  catch (e) { if (!e || e.name !== 'AbortError') await copy(); }   // AbortError = they closed the share sheet
 }
 
 /* Keep the phone screen on while cooking (asked again when coming back to the page). */
@@ -1893,14 +1944,7 @@ function showShop(range) {
       const left = a.items.filter(it => !ticked(it.key));
       if (left.length) { lines.push('', a.emoji + ' ' + a.label); left.forEach(it => lines.push('• ' + (it.amount ? it.amount + ' ' : '') + it.name)); }
     });
-    const text = lines.join('\n');
-    try {
-      if (navigator.share) await navigator.share({ text });
-      else { await navigator.clipboard.writeText(text); toast('📋 Copied: paste it into a message'); }
-    } catch (e) {
-      if (e && e.name === 'AbortError') return;   // closed the share sheet
-      try { await navigator.clipboard.writeText(text); toast('📋 Copied: paste it into a message'); } catch (e2) { prompt('Copy this:', text); }
-    }
+    sendText(lines.join('\n'));
   };
 }
 
