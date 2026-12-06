@@ -12,7 +12,8 @@
        fills → { car, km, liters, nok?, date: 'YYYY-MM-DD', ts, by }
                  date is '' for old tanks nobody wrote a date for
                  car is 'Brus' (Grand Voyager) or 'Snøskred' (Outlander)
-     L/100 km, prices and the insights are worked out here, never saved.
+     L/100 km, MPG, prices and the insights are worked out here, never saved.
+     The L/100 km ⇄ MPG (US) switch is remembered on this device only.
      Fills can be typed below, or added by the "fuel-log" Claude skill.
 ═════════════════════════════════════════════════════════════════ -->
 
@@ -22,6 +23,7 @@
 .form .wide{grid-column:1 / -1;}
 .form .field{width:100%;}
 .item .num{font-weight:800;color:var(--forest);white-space:nowrap;}
+.unitrow{display:flex;justify-content:flex-end;margin:-6px 0 12px;}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
 .stat{background:#eef6ea;border-radius:12px;padding:10px;}
 .stat b{display:block;font-family:'Fredoka',sans-serif;font-size:1.25rem;color:var(--forest);}
@@ -55,6 +57,7 @@
     </form>
   </div>
 
+  <div class="unitrow"><button class="btn ghost sm" id="unit" type="button"></button></div>
   <div id="insights"></div>
   <div id="out"></div>
 </main>
@@ -78,17 +81,23 @@ const CARS = { 'Brus': 'Grand Voyager', 'Snøskred': 'Outlander' };
 const sum = (list, key) => list.reduce((s, f) => s + Number(f[key]), 0);
 const kr = n => Math.round(n).toLocaleString('nb-NO') + ' kr';
 const when = f => Family.esc(f.date || 'No date');
+// Fuel economy can be shown as L/100 km or US miles per gallon (the switch is saved on this device).
+// Everything is worked out in L/100 km; this only changes what's shown. 235.215 = L/100 km × mpg.
+let useMpg = false;
+try { useMpg = localStorage.getItem('fuel_mpg') === '1'; } catch (e) { /* private window: fine */ }
+const showEcon = l100 => (useMpg ? 235.215 / l100 : l100).toFixed(1);
+const econUnit = () => useMpg ? 'mpg (US)' : 'L/100 km';
 const oneCar = f => Number(f.liters) / Number(f.km) * 100;
 const stat = (value, label) => `<div class="stat"><b>${value}</b><span>${label}</span></div>`;
 
-// A small line chart of L/100 km per tank, oldest on the left.
+// A small line chart of fuel economy per tank, oldest on the left.
 function chart(list) {
   if (list.length < 2) return '';
-  const values = list.map(oneCar);
+  const values = list.map(f => Number(showEcon(oneCar(f))));
   const lo = Math.min(...values), hi = Math.max(...values);
   const x = i => 36 + i * (292 / (list.length - 1));
   const y = v => 80 - (hi === lo ? 0.5 : (v - lo) / (hi - lo)) * 64;
-  return `<svg class="chart" viewBox="0 0 340 104" role="img" aria-label="L/100 km per tank">
+  return `<svg class="chart" viewBox="0 0 340 104" role="img" aria-label="fuel economy per tank">
     <text x="0" y="${y(hi) + 4}">${hi.toFixed(1)}</text>
     ${hi > lo ? `<text x="0" y="${y(lo) + 4}">${lo.toFixed(1)}</text>` : ''}
     <polyline fill="none" stroke="#5d8a5f" stroke-width="2.5" points="${values.map((v, i) => `${x(i)},${y(v)}`).join(' ')}"/>
@@ -102,7 +111,7 @@ function chart(list) {
 function carInsights(name, list) {
   const paid = list.filter(f => Number(f.nok) > 0);   // tanks where the price was typed in
   const avg = sum(list, 'liters') / sum(list, 'km') * 100;
-  const stats = [stat(avg.toFixed(1), 'L per 100 km')];
+  const stats = [stat(showEcon(avg), useMpg ? 'miles per US gallon' : 'L per 100 km')];
   const notes = [];
 
   if (paid.length) {
@@ -120,7 +129,7 @@ function carInsights(name, list) {
       : `The last tank used ${Math.abs(diff).toFixed(0)}% ${diff > 0 ? 'more' : 'less'} than usual.`);
     const sorted = [...list].sort((a, b) => oneCar(a) - oneCar(b));
     const best = sorted[0], worst = sorted[sorted.length - 1];
-    notes.push(`Best tank: ${oneCar(best).toFixed(1)} (${when(best)}). Worst: ${oneCar(worst).toFixed(1)} (${when(worst)}).`);
+    notes.push(`Best tank: ${showEcon(oneCar(best))} (${when(best)}). Worst: ${showEcon(oneCar(worst))} (${when(worst)}).`);
   }
   if (paid.length >= 2) {
     const price = f => f.nok / f.liters;
@@ -133,7 +142,7 @@ function carInsights(name, list) {
   const winter = dated.filter(isWinter), rest = dated.filter(f => !isWinter(f));
   if (winter.length >= 2 && rest.length >= 2) {
     const use = l => sum(l, 'liters') / sum(l, 'km') * 100;
-    notes.push(`Winter: ${use(winter).toFixed(1)} L/100 km. Rest of the year: ${use(rest).toFixed(1)}.`);
+    notes.push(`Winter: ${showEcon(use(winter))} ${econUnit()}. Rest of the year: ${showEcon(use(rest))}.`);
   }
   // A yearly estimate, once the tanks span two months. The first tank's km were
   // driven before the first date, so it's left out.
@@ -157,7 +166,19 @@ function carInsights(name, list) {
 }
 
 // One card per car: its overall average, then every tank, newest first.
-store.watch('fills', fills => {
+let lastFills = {};
+store.watch('fills', fills => { lastFills = fills; draw(); });
+const unitBtn = $('#unit');
+const setUnitLabel = () => { unitBtn.textContent = useMpg ? 'Show L/100 km' : 'Show MPG (US)'; };
+unitBtn.onclick = () => {
+  useMpg = !useMpg;
+  try { localStorage.setItem('fuel_mpg', useMpg ? '1' : '0'); } catch (e) { /* fine */ }
+  setUnitLabel(); draw();
+};
+setUnitLabel();
+
+function draw() {
+  const fills = lastFills;
   const cars = {};
   Object.entries(fills).forEach(([id, f]) => (cars[f.car] = cars[f.car] || []).push({ id, ...f }));
   const names = Object.keys(cars).sort();
@@ -174,7 +195,7 @@ store.watch('fills', fills => {
       <li class="item">
         <div class="txt">${when(f)}<div class="meta">${Family.esc(f.km)} km · ${Family.esc(f.liters)} L${
           f.nok ? ` · ${kr(f.nok)} · ${(f.nok / f.liters).toFixed(2)} kr/L` : ''}</div></div>
-        <span class="num">${oneCar(f).toFixed(1)}</span>
+        <span class="num">${showEcon(oneCar(f))}</span>
         <button class="del" data-id="${Family.esc(f.id)}" title="Remove">🗑</button>
       </li>`).join('')}
     </ul>
@@ -183,7 +204,7 @@ store.watch('fills', fills => {
   $('#out').querySelectorAll('.del').forEach(b => {
     b.onclick = () => { if (confirm('Remove this tank?')) store.remove('fills', b.dataset.id); };
   });
-});
+}
 
 $('#form').onsubmit = e => {
   e.preventDefault();
