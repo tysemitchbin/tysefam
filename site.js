@@ -116,6 +116,13 @@ window.SITE = {
       only: ['Mitch']
     },
     {
+      id: 'cars',
+      name: 'Cars',
+      emoji: '🚗',
+      description: 'Brus and Snøskred: specs, service history, tires and fuel use.',
+      color: 'sun'
+    },
+    {
       id: 'new-tool-template',
       name: 'New Tool Template',
       emoji: '🧪',

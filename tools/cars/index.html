@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Cars</title>
+
+<!-- ════════════════════════════════════════════════════════════════
+     CARS: one page per car: specs, service history, tires and fuel.
+     (This grew out of the Fuel page; tools/fuel/ now just redirects here.)
+
+     Saved in Family.store('cars'):
+       cars    → one item per car, id = the car's name ('Brus', 'Snøskred'):
+                 { model, plate, vin, euDue: 'YYYY-MM-DD', specs: "Label: value" lines, notes }
+       service → { car, date, km, what, who, nok?, notes }
+       tires   → { car, name, size, brand, type, year (the DOT year), onCar: true/false, notes }
+     Saved in Family.store('fuel') (the `fuel-log` Claude skill writes here too):
+       fills   → { car, km, liters, nok?, date: 'YYYY-MM-DD' ('' if unknown), ts, by }
+     L/100 km, MPG, prices, tire age and the insights are worked out here, never saved.
+     The chosen car/tab is in the address (#brus/service); the L/100 km ⇄ MPG switch is per device.
+═════════════════════════════════════════════════════════════════ -->
+
+<link rel="stylesheet" href="../../shared/family.css">
+<style>
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;}
+.chip{border:2px solid var(--line);background:#fff;color:var(--forest);border-radius:999px;padding:7px 14px;font-weight:800;font-size:.95rem;}
+.chip.on{background:var(--meadow);border-color:var(--meadow);color:#fff;}
+.tabs{display:flex;gap:4px;margin-bottom:16px;border-bottom:2px solid var(--line);overflow-x:auto;}
+.tab{border:none;background:none;padding:9px 12px;font-weight:800;color:var(--ink-soft);border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap;}
+.tab.on{color:var(--forest);border-bottom-color:var(--meadow);}
+
+.form{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.form .wide{grid-column:1 / -1;}
+.form .field{width:100%;}
+textarea.field{min-height:110px;resize:vertical;}
+.lbl{font-size:.78rem;font-weight:800;color:var(--ink-soft);margin:0 0 3px 2px;display:block;}
+.item .num{font-weight:800;color:var(--forest);white-space:nowrap;}
+.edit{flex:0 0 auto;border:none;background:none;color:#c9b9a6;font-size:1rem;padding:2px 4px;border-radius:8px;}
+.edit:hover{color:var(--forest);background:#eef6ea;}
+.unitrow{display:flex;justify-content:flex-end;margin:-6px 0 12px;}
+
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.stat{background:#eef6ea;border-radius:12px;padding:10px;}
+.stat b{display:block;font-family:'Fredoka',sans-serif;font-size:1.25rem;color:var(--forest);}
+.stat span{font-size:.75rem;font-weight:800;color:var(--ink-soft);}
+.stat.warn{background:#fdeede;}
+.notes{margin:12px 0 0;padding-left:18px;line-height:1.5;}
+.chart{width:100%;height:auto;margin-top:12px;}
+.chart text{font-size:11px;font-weight:800;fill:var(--ink-soft);}
+
+.specs{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;}
+.specs dt{font-weight:800;color:var(--ink-soft);font-size:.88rem;}
+.specs dd{margin:0;word-break:break-word;}
+.pill{display:inline-block;font-size:.72rem;font-weight:800;padding:2px 9px;border-radius:999px;background:#e3f1df;color:var(--meadow-deep);margin-left:6px;vertical-align:middle;}
+.pill.old{background:#fdeede;color:var(--peach-deep);}
+</style>
+</head>
+<body data-tool="cars">
+
+<main class="wrap">
+  <div class="page-head">
+    <span class="emoji">🚗</span><h1>Cars</h1>
+    <span style="flex:1"></span>
+    <span id="sync" class="badge local">…</span>
+  </div>
+
+  <div class="chips" id="chips"></div>
+  <div class="tabs" id="tabs"></div>
+  <div id="view"></div>
+</main>
+
+<script src="../../site.js"></script>
+<script src="../../shared/family.js"></script>
+<script>
+const store = Family.store('cars');   // specs, service, tires
+const fuel = Family.store('fuel');    // tanks (shared with the fuel-log skill)
+const $ = s => document.querySelector(s);
+const esc = Family.esc;
+
+/* ───────── the cars ───────── */
+const CARS = {
+  'Brus':     { model: 'Chrysler Grand Voyager', year: 2005, fuel: 'Petrol' },
+  'Snøskred': { model: 'Mitsubishi Outlander PHEV', year: 2014, fuel: 'Plug-in hybrid' },
+};
+const SECTIONS = [['overview', 'Overview'], ['service', 'Service'], ['tires', 'Tires'], ['fuel', 'Fuel']];
+
+/* ───────── small helpers ───────── */
+const today = () => new Date().toLocaleDateString('sv-SE');          // YYYY-MM-DD, local time
+const num = v => Number(String(v).trim().replace(',', '.'));         // accepts 61,5 and 61.5
+const kr = n => Math.round(n).toLocaleString('nb-NO') + ' kr';
+const kmFmt = n => Math.round(Number(n)).toLocaleString('nb-NO') + ' km';
+const sum = (list, key) => list.reduce((s, f) => s + Number(f[key]), 0);
+const when = f => esc(f.date || 'No date');
+const newestFirst = (list, key = 'date') => [...list].sort((a, b) => (b[key] || '').localeCompare(a[key] || '') || (b.ts || 0) - (a.ts || 0));
+const oldestFirst = list => [...list].reverse();
+const daysUntil = d => Math.round((new Date(d) - new Date(today())) / 86400000);
+
+/* ───────── what's on screen: #car/section ───────── */
+let car = Object.keys(CARS)[0], section = 'overview';
+function readHash() {
+  const [c, s] = decodeURIComponent(location.hash.slice(1)).split('/');
+  if (CARS[c]) car = c;
+  if (SECTIONS.some(x => x[0] === s)) section = s;
+}
+function go(c, s) { location.hash = encodeURIComponent(c) + '/' + s; }
+window.addEventListener('hashchange', () => { readHash(); draw(); });
+readHash();
+
+/* ───────── data, kept up to date live ───────── */
+let carRows = {}, services = {}, tires = {}, fills = {};
+store.watch('cars', v => { carRows = v; draw(); });
+store.watch('service', v => { services = v; draw(); });
+store.watch('tires', v => { tires = v; draw(); });
+fuel.watch('fills', v => { fills = v; draw(); });
+store.ready.then(() => {
+  const cloud = store.mode === 'cloud';
+  $('#sync').className = 'badge ' + (cloud ? 'ok' : 'local');
+  $('#sync').textContent = cloud ? '☁️ Synced' : '📴 This device only';
+});
+
+const rows = (obj, name) => Object.entries(obj).filter(([, x]) => x.car === name).map(([id, x]) => ({ id, ...x }));
+
+// Which entry is being edited in a form right now (by section), or none.
+const editing = { service: null, tires: null };
+
+function draw() {
+  // Don't redraw while someone is typing in a form: live updates would wipe what they've typed.
+  if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#view form')) return;
+  $('#chips').innerHTML = Object.keys(CARS).map(n =>
+    `<button class="chip${n === car ? ' on' : ''}" data-car="${esc(n)}">${esc(n)}</button>`).join('');
+  $('#tabs').innerHTML = SECTIONS.map(([id, label]) =>
+    `<button class="tab${id === section ? ' on' : ''}" data-sec="${id}">${label}</button>`).join('');
+  $('#chips').querySelectorAll('.chip').forEach(b => b.onclick = () => go(b.dataset.car, section));
+  $('#tabs').querySelectorAll('.tab').forEach(b => b.onclick = () => go(car, b.dataset.sec));
+  ({ overview: drawOverview, service: drawService, tires: drawTires, fuel: drawFuel })[section]();
+}
+
+/* ═════════ Overview ═════════ */
+function drawOverview() {
+  const base = CARS[car], saved = carRows[car] || {};
+  const info = { ...base, ...saved };
+  const specLines = String(saved.specs || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+    const i = l.indexOf(':');
+    return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 1).trim()] : ['', l];
+  });
+  const basics = [
+    ['Car', `${base.model}${base.year ? ', ' + base.year : ''}`],
+    saved.plate && ['Reg. plate', saved.plate],
+    saved.vin && ['VIN', saved.vin],
+    base.fuel && ['Fuel', base.fuel],
+    ...specLines,
+  ].filter(Boolean);
+
+  const lastService = newestFirst(rows(services, car))[0];
+  const onCar = rows(tires, car).filter(t => t.onCar);
+  const stats = [];
+  if (saved.euDue) {
+    const d = daysUntil(saved.euDue);
+    stats.push(`<div class="stat${d < 30 ? ' warn' : ''}"><b>${esc(saved.euDue)}</b><span>EU-kontroll due (${d < 0 ? Math.abs(d) + ' days overdue' : d + ' days left'})</span></div>`);
+  }
+  if (lastService) stats.push(`<div class="stat"><b>${esc(lastService.date)}</b><span>last service: ${esc(lastService.what)}${lastService.km ? ' at ' + kmFmt(lastService.km) : ''}</span></div>`);
+  if (onCar.length) stats.push(`<div class="stat"><b>${esc(onCar[0].size || onCar[0].name)}</b><span>tires on now: ${esc(onCar[0].type || onCar[0].name)}</span></div>`);
+
+  $('#view').innerHTML = `
+    ${stats.length ? `<div class="card"><div class="stats">${stats.join('')}</div></div>` : ''}
+    <div class="card">
+      <h3>${esc(car)}</h3>
+      <dl class="specs">${basics.map(([k, v]) => k ? `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>` : `<dd style="grid-column:1/-1">${esc(v)}</dd>`).join('')}</dl>
+      ${saved.notes ? `<p style="white-space:pre-wrap">${esc(saved.notes)}</p>` : ''}
+    </div>
+    <div class="card">
+      <h3>✏️ Edit details</h3>
+      <form class="form" id="form">
+        <div><label class="lbl">Reg. plate</label><input class="field" name="plate" value="${esc(info.plate || '')}"></div>
+        <div><label class="lbl">EU-kontroll due</label><input class="field" name="euDue" type="date" value="${esc(info.euDue || '')}"></div>
+        <div class="wide"><label class="lbl">VIN</label><input class="field" name="vin" value="${esc(info.vin || '')}"></div>
+        <div class="wide"><label class="lbl">Specs: one per line, like "Engine: 2.4 petrol, 170 hp"</label>
+          <textarea class="field" name="specs">${esc(info.specs || '')}</textarea></div>
+        <div class="wide"><label class="lbl">Notes</label><textarea class="field" name="notes">${esc(info.notes || '')}</textarea></div>
+        <button class="btn wide" type="submit">Save</button>
+      </form>
+    </div>`;
+  $('#form').onsubmit = e => {
+    e.preventDefault();
+    const f = e.target;
+    store.set('cars', car, { ...saved, plate: f.plate.value.trim(), euDue: f.euDue.value, vin: f.vin.value.trim(),
+      specs: f.specs.value.trim(), notes: f.notes.value.trim(), ts: saved.ts || Date.now(), by: saved.by || Family.me() });
+    document.activeElement.blur();
+  };
+}
+
+/* ═════════ Service history ═════════ */
+function drawService() {
+  const list = newestFirst(rows(services, car));
+  const e = editing.service && services[editing.service] ? { id: editing.service, ...services[editing.service] } : null;
+  const total = sum(list.filter(s => Number(s.nok) > 0), 'nok');
+  $('#view').innerHTML = `
+    <div class="card">
+      <h3>${e ? 'Edit service' : 'Add service'}</h3>
+      <form class="form" id="form">
+        <input class="field" name="date" type="date" required value="${esc(e ? e.date : today())}">
+        <input class="field" name="km" inputmode="decimal" placeholder="Odometer km" value="${esc(e ? e.km || '' : '')}">
+        <input class="field wide" name="what" placeholder="What was done (oil change, brake pads…)" required value="${esc(e ? e.what : '')}">
+        <input class="field" name="who" placeholder="Who did it" value="${esc(e ? e.who || '' : '')}">
+        <input class="field" name="nok" inputmode="decimal" placeholder="Kroner" value="${esc(e ? e.nok || '' : '')}">
+        <textarea class="field wide" name="notes" placeholder="Notes: parts, oil grade, next due…" style="min-height:70px">${esc(e ? e.notes || '' : '')}</textarea>
+        <button class="btn wide" type="submit">${e ? 'Save changes' : 'Save'}</button>
+        ${e ? '<button class="btn ghost wide" type="button" id="cancel">Cancel</button>' : ''}
+      </form>
+    </div>
+    <div class="card">
+      <h3>Service history ${list.length ? `<span class="pill">${list.length}</span>` : ''}</h3>
+      ${total ? `<div class="meta" style="margin-bottom:8px">Total spent: ${kr(total)}</div>` : ''}
+      ${list.length ? `<ul class="list">${list.map(s => `
+        <li class="item">
+          <div class="txt"><b>${esc(s.what)}</b>
+            <div class="meta">${when(s)}${s.km ? ' · ' + kmFmt(s.km) : ''}${s.who ? ' · ' + esc(s.who) : ''}${Number(s.nok) > 0 ? ' · ' + kr(s.nok) : ''}</div>
+            ${s.notes ? `<div class="meta" style="white-space:pre-wrap;font-weight:600">${esc(s.notes)}</div>` : ''}</div>
+          <button class="edit" data-id="${esc(s.id)}" title="Edit">✏️</button>
+          <button class="del" data-id="${esc(s.id)}" title="Remove">🗑</button>
+        </li>`).join('')}</ul>`
+        : '<div class="empty"><span class="big">🔧</span>No service logged yet.</div>'}
+    </div>`;
+  $('#form').onsubmit = ev => {
+    ev.preventDefault();
+    const f = ev.target;
+    const item = { car, date: f.date.value, what: f.what.value.trim(), who: f.who.value.trim(), notes: f.notes.value.trim() };
+    if (num(f.km.value) > 0) item.km = num(f.km.value);
+    if (num(f.nok.value) > 0) item.nok = num(f.nok.value);
+    if (e) store.set('service', e.id, { ...services[e.id], ...item, km: item.km, nok: item.nok });
+    else store.add('service', item);
+    editing.service = null; document.activeElement.blur(); draw();
+  };
+  if (e) $('#cancel').onclick = () => { editing.service = null; draw(); };
+  $('#view').querySelectorAll('.edit').forEach(b => b.onclick = () => { editing.service = b.dataset.id; draw(); scrollTo(0, 0); });
+  $('#view').querySelectorAll('.del').forEach(b => b.onclick = () => { if (confirm('Remove this entry?')) store.remove('service', b.dataset.id); });
+}
+
+/* ═════════ Tires ═════════ */
+const TIRE_TYPES = ['Summer', 'Winter (non-studded)', 'Winter (studded)', 'All-season'];
+function drawTires() {
+  const list = rows(tires, car).sort((a, b) => Number(!!b.onCar) - Number(!!a.onCar) || (b.year || 0) - (a.year || 0));
+  const e = editing.tires && tires[editing.tires] ? { id: editing.tires, ...tires[editing.tires] } : null;
+  const thisYear = new Date().getFullYear();
+  $('#view').innerHTML = `
+    <div class="card">
+      <h3>${e ? 'Edit tire set' : 'Add a tire set'}</h3>
+      <form class="form" id="form">
+        <input class="field wide" name="name" placeholder="Name (winter set, summer on black rims…)" required value="${esc(e ? e.name : '')}">
+        <input class="field" name="size" placeholder="Size, like 205/55 R16" value="${esc(e ? e.size || '' : '')}">
+        <input class="field" name="brand" placeholder="Brand and model" value="${esc(e ? e.brand || '' : '')}">
+        <select class="field" name="type">${TIRE_TYPES.map(t => `<option${e && e.type === t ? ' selected' : ''}>${t}</option>`).join('')}</select>
+        <input class="field" name="year" inputmode="numeric" placeholder="DOT year (e.g. 2022)" value="${esc(e ? e.year || '' : '')}">
+        <label class="wide" style="display:flex;gap:8px;align-items:center;font-weight:700"><input type="checkbox" name="onCar"${e && e.onCar ? ' checked' : ''}> On the car right now</label>
+        <textarea class="field wide" name="notes" placeholder="Notes: tread depth, rims, stored where…" style="min-height:70px">${esc(e ? e.notes || '' : '')}</textarea>
+        <button class="btn wide" type="submit">${e ? 'Save changes' : 'Save'}</button>
+        ${e ? '<button class="btn ghost wide" type="button" id="cancel">Cancel</button>' : ''}
+      </form>
+    </div>
+    <div class="card">
+      <h3>Tires</h3>
+      ${list.length ? `<ul class="list">${list.map(t => {
+        const age = t.year ? thisYear - Number(t.year) : null;
+        return `<li class="item">
+          <div class="txt"><b>${esc(t.name)}</b>${t.onCar ? '<span class="pill">on the car</span>' : ''}
+            ${age != null ? `<span class="pill${age >= 6 ? ' old' : ''}">${age} yr old</span>` : ''}
+            <div class="meta">${[t.size, t.brand, t.type, t.year ? 'DOT ' + t.year : ''].filter(Boolean).map(esc).join(' · ')}</div>
+            ${t.notes ? `<div class="meta" style="white-space:pre-wrap;font-weight:600">${esc(t.notes)}</div>` : ''}</div>
+          <button class="edit" data-id="${esc(t.id)}" title="Edit">✏️</button>
+          <button class="del" data-id="${esc(t.id)}" title="Remove">🗑</button>
+        </li>`; }).join('')}</ul>
+        <div class="meta" style="margin-top:8px">Tires 6 years or older are marked orange: rubber hardens with age even with good tread.</div>`
+        : '<div class="empty"><span class="big">🛞</span>No tires added yet.</div>'}
+    </div>`;
+  $('#form').onsubmit = ev => {
+    ev.preventDefault();
+    const f = ev.target;
+    const item = { car, name: f.name.value.trim(), size: f.size.value.trim(), brand: f.brand.value.trim(),
+      type: f.type.value, year: Number(f.year.value) || '', onCar: f.onCar.checked, notes: f.notes.value.trim() };
+    // Only one set can be on the car at a time.
+    if (item.onCar) rows(tires, car).filter(t => t.onCar && (!e || t.id !== e.id)).forEach(t => store.update('tires', t.id, { onCar: false }));
+    if (e) store.set('tires', e.id, { ...tires[e.id], ...item }); else store.add('tires', item);
+    editing.tires = null; document.activeElement.blur(); draw();
+  };
+  if (e) $('#cancel').onclick = () => { editing.tires = null; draw(); };
+  $('#view').querySelectorAll('.edit').forEach(b => b.onclick = () => { editing.tires = b.dataset.id; draw(); scrollTo(0, 0); });
+  $('#view').querySelectorAll('.del').forEach(b => b.onclick = () => { if (confirm('Remove this tire set?')) store.remove('tires', b.dataset.id); });
+}
+
+/* ═════════ Fuel (the old Fuel page, for the chosen car) ═════════ */
+// Fuel economy can be shown as L/100 km or US miles per gallon (the switch is saved on this device).
+// Everything is worked out in L/100 km; this only changes what's shown. 235.215 = L/100 km × mpg.
+let useMpg = false;
+try { useMpg = localStorage.getItem('fuel_mpg') === '1'; } catch (e) { /* private window: fine */ }
+const showEcon = l100 => (useMpg ? 235.215 / l100 : l100).toFixed(1);
+const econUnit = () => useMpg ? 'mpg (US)' : 'L/100 km';
+const oneTank = f => Number(f.liters) / Number(f.km) * 100;
+const stat = (value, label) => `<div class="stat"><b>${value}</b><span>${label}</span></div>`;
+
+// A small line chart of fuel economy per tank, oldest on the left.
+function chart(list) {
+  if (list.length < 2) return '';
+  const values = list.map(f => Number(showEcon(oneTank(f))));
+  const lo = Math.min(...values), hi = Math.max(...values);
+  const x = i => 36 + i * (292 / (list.length - 1));
+  const y = v => 80 - (hi === lo ? 0.5 : (v - lo) / (hi - lo)) * 64;
+  return `<svg class="chart" viewBox="0 0 340 104" role="img" aria-label="fuel economy per tank">
+    <text x="0" y="${y(hi) + 4}">${hi.toFixed(1)}</text>
+    ${hi > lo ? `<text x="0" y="${y(lo) + 4}">${lo.toFixed(1)}</text>` : ''}
+    <polyline fill="none" stroke="#5d8a5f" stroke-width="2.5" points="${values.map((v, i) => `${x(i)},${y(v)}`).join(' ')}"/>
+    ${values.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="#3f5e44"/>`).join('')}
+    <text x="36" y="101">${when(list[0])}</text>
+    <text x="328" y="101" text-anchor="end">${when(list[list.length - 1])}</text>
+  </svg>`;
+}
+
+// Everything we can say about the car's tanks. `list` is oldest first.
+function fuelInsights(list) {
+  const paid = list.filter(f => Number(f.nok) > 0);   // tanks where the price was typed in
+  const avg = sum(list, 'liters') / sum(list, 'km') * 100;
+  const stats = [stat(showEcon(avg), useMpg ? 'miles per US gallon' : 'L per 100 km')];
+  const notes = [];
+  if (paid.length) {
+    stats.push(stat((sum(paid, 'nok') / sum(paid, 'km') * 10).toFixed(1) + ' kr', 'fuel cost per mil (10 km)'));
+    stats.push(stat((sum(paid, 'nok') / sum(paid, 'liters')).toFixed(2), 'kr per liter, average'));
+    stats.push(stat(kr(sum(paid, 'nok')), 'spent in total'));
+  }
+  const last = list[list.length - 1];
+  if (list.length >= 3) {
+    // Compare the newest tank with the average of the ones before it.
+    const before = list.slice(0, -1);
+    const diff = (oneTank(last) / (sum(before, 'liters') / sum(before, 'km') * 100) - 1) * 100;
+    notes.push(Math.abs(diff) < 5 ? 'The last tank was about normal.'
+      : `The last tank used ${Math.abs(diff).toFixed(0)}% ${diff > 0 ? 'more' : 'less'} than usual.`);
+    const sorted = [...list].sort((a, b) => oneTank(a) - oneTank(b));
+    const best = sorted[0], worst = sorted[sorted.length - 1];
+    notes.push(`Best tank: ${showEcon(oneTank(best))} (${when(best)}). Worst: ${showEcon(oneTank(worst))} (${when(worst)}).`);
+  }
+  if (paid.length >= 2) {
+    const price = f => f.nok / f.liters;
+    const change = price(paid[paid.length - 1]) - price(paid[paid.length - 2]);
+    notes.push(`Price per liter ${change >= 0 ? 'up' : 'down'} ${Math.abs(change).toFixed(2)} kr since the tank before.`);
+  }
+  // Winter (Nov–Mar) against the rest of the year, once there are two tanks of each.
+  const isWinter = f => ['11', '12', '01', '02', '03'].includes(f.date.slice(5, 7));
+  const dated = list.filter(f => f.date);            // seasons and yearly pace need dates
+  const winter = dated.filter(isWinter), rest = dated.filter(f => !isWinter(f));
+  if (winter.length >= 2 && rest.length >= 2) {
+    const use = l => sum(l, 'liters') / sum(l, 'km') * 100;
+    notes.push(`Winter: ${showEcon(use(winter))} ${econUnit()}. Rest of the year: ${showEcon(use(rest))}.`);
+  }
+  // A yearly estimate, once the tanks span two months. The first tank's km were
+  // driven before the first date, so it's left out.
+  const days = dated.length ? (new Date(dated[dated.length - 1].date) - new Date(dated[0].date)) / 86400000 : 0;
+  if (days >= 60) {
+    const yearKm = sum(dated.slice(1), 'km') / days * 365;
+    let text = `At this pace: about ${Math.round(yearKm / 100) * 100} km a year`;
+    if (paid.length) text += ` and ${kr(yearKm * sum(paid, 'nok') / sum(paid, 'km'))} in fuel`;
+    notes.push(text + '.');
+  }
+  if (list.length < 3) notes.push('More comparisons appear after 3 tanks.');
+  if (car === 'Snøskred') notes.push('Plug-in hybrid: charging costs are not included.');
+  return `<div class="card">
+    <h3>💡 ${esc(car)} insights</h3>
+    <div class="stats">${stats.join('')}</div>
+    ${chart(list)}
+    <ul class="notes">${notes.map(n => `<li>${n}</li>`).join('')}</ul>
+  </div>`;
+}
+
+function drawFuel() {
+  const list = Object.entries(fills).filter(([, f]) => f.car === car).map(([id, f]) => ({ id, ...f }))
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.ts || 0) - (b.ts || 0));   // oldest first
+  $('#view').innerHTML = `
+    <div class="card">
+      <h3>Add a tank</h3>
+      <form class="form" id="form">
+        <input class="field" name="km" inputmode="decimal" placeholder="km" required>
+        <input class="field" name="liters" inputmode="decimal" placeholder="Liters" required>
+        <input class="field" name="nok" inputmode="decimal" placeholder="Kroner paid">
+        <input class="field" name="date" type="date" required value="${today()}">
+        <button class="btn wide" type="submit">Save</button>
+      </form>
+    </div>
+    <div class="unitrow"><button class="btn ghost sm" id="unit" type="button">${useMpg ? 'Show L/100 km' : 'Show MPG (US)'}</button></div>
+    ${list.length ? fuelInsights(list) : '<div class="empty"><span class="big">⛽</span>No tanks logged yet.</div>'}
+    ${list.length ? `<div class="card"><h3>Tanks</h3><ul class="list">${[...list].reverse().map(f => `
+      <li class="item">
+        <div class="txt">${when(f)}<div class="meta">${esc(f.km)} km · ${esc(f.liters)} L${
+          f.nok ? ` · ${kr(f.nok)} · ${(f.nok / f.liters).toFixed(2)} kr/L` : ''}</div></div>
+        <span class="num">${showEcon(oneTank(f))}</span>
+        <button class="del" data-id="${esc(f.id)}" title="Remove">🗑</button>
+      </li>`).join('')}</ul></div>` : ''}`;
+  $('#unit').onclick = () => {
+    useMpg = !useMpg;
+    try { localStorage.setItem('fuel_mpg', useMpg ? '1' : '0'); } catch (e) { /* fine */ }
+    draw();
+  };
+  $('#view').querySelectorAll('.del').forEach(b => {
+    b.onclick = () => { if (confirm('Remove this tank?')) fuel.remove('fills', b.dataset.id); };
+  });
+  $('#form').onsubmit = ev => {
+    ev.preventDefault();
+    const f = ev.target;
+    const km = num(f.km.value), liters = num(f.liters.value), nok = num(f.nok.value);
+    if (!(km > 0) || !(liters > 0)) return alert('Fill in km and liters.');
+    const fill = { car, km, liters, date: f.date.value };
+    if (nok > 0) fill.nok = nok;                       // price is optional
+    fuel.add('fills', fill);
+    document.activeElement.blur(); draw();
+  };
+}
+draw();
+</script>
+</body>
+</html>
