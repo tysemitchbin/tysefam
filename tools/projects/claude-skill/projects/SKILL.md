@@ -26,11 +26,14 @@ If the Supabase connector isn't available or the save fails, say it was NOT save
 | `status` | `todo`, `doing` (started), `done` | `todo` |
 | `due` | `'YYYY-MM-DD'` or `''` | `''` |
 | `doneAt` | `'YYYY-MM-DD'` when status is `done`, else `''` | `''` |
+| `later` | `true` = parked on the 🔭 Later list (for "someday" things with no date) | `false` |
 | `steps` | JSON array of `{"text": "...", "done": false}` | `[]` |
 | `ts` | milliseconds since 1970 (the page sorts by it) | now |
 | `by` | who added it | `'Mitch'` |
 
-Turn "next Friday", "by Christmas", "before the 1st" into a real date in Europe/Oslo. If he lists steps or the job clearly has stages, add them as `steps`; don't invent steps he didn't mention unless he asks for a plan.
+Turn "next Friday", "by Christmas", "before the 1st" into a real date in Europe/Oslo. For a vague time far off ("next summer", "in a couple of years") use a sensible date in that period (e.g. 1 June next year).
+
+The page has a 🔭 Later list for things that don't need looking at yet: anything with a `due` more than 90 days away sits there by itself and comes back to the main list 90 days before its date. For something he wants to remember but gives no time for ("someday", "no rush", "one day we should…"), leave `due` empty and set `later` to `true`. If he lists steps or the job clearly has stages, add them as `steps`; don't invent steps he didn't mention unless he asks for a plan.
 
 Put text in SQL as single-quoted strings with any `'` doubled (`'Ellie''s desk'`).
 
@@ -54,7 +57,7 @@ insert into public.family_items (tool, collection, data)
 values ('projects', 'projects', jsonb_build_object(
   'title', 'Build a shed', 'notes', '',
   'size', 'project', 'area', 'garden', 'who', '', 'prio', 'normal',
-  'status', 'todo', 'due', '', 'doneAt', '',
+  'status', 'todo', 'due', '', 'doneAt', '', 'later', false,
   'steps', jsonb_build_array(
     jsonb_build_object('text', 'Draw plans', 'done', false),
     jsonb_build_object('text', 'Lay the foundation', 'done', false)),
@@ -63,7 +66,7 @@ values ('projects', 'projects', jsonb_build_object(
 returning id, data;
 ```
 
-4. Reply in one or two lines: what was saved (size and area in plain words, due date if any), and the link `https://tysemitchbin.github.io/tysefam/tools/projects/#id=<id>` (opens that project).
+4. Reply in one or two lines: what was saved (size and area in plain words, due date if any, and "on the Later list" if it's there), and the link `https://tysemitchbin.github.io/tysefam/tools/projects/#id=<id>` (opens that project).
 
 ## Changing one
 
@@ -102,4 +105,4 @@ returning id;
 
 ## Listing
 
-When he asks what's open, list the open ones grouped by size (quick chores, jobs, big projects), urgent and overdue first, with steps done / total for the big ones. Keep it short.
+When he asks what's open, leave out the Later ones (dated more than 90 days away, or `later` true with no date) unless he asks for them; mention how many there are in one line. List the rest grouped by size (quick chores, jobs, big projects), urgent and overdue first, with steps done / total for the big ones. Keep it short.

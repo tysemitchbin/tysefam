@@ -18,6 +18,9 @@
          prio    'high' | 'normal' | 'low'
          status  'todo' | 'doing' | 'done'
          due     'YYYY-MM-DD' or ''      doneAt  'YYYY-MM-DD' (set when ticked off)
+         later   true = parked on the 🔭 Later list (only matters when there's no date:
+                 anything dated more than LATER_DAYS away is on Later by itself,
+                 and comes back to the main list once it gets closer)
          steps   [{ text, done }]        (any size can have steps)
          ts, by  (added automatically) }
      Every field but `title` may be missing: the page fills in the defaults.
@@ -72,6 +75,9 @@ dialog form{padding:20px;display:flex;flex-direction:column;gap:12px;}
 dialog h3{margin:0;color:var(--forest);}
 dialog label{font-weight:800;font-size:.82rem;color:var(--ink-soft);display:flex;flex-direction:column;gap:5px;}
 dialog .field{width:100%;}
+.tick{flex-direction:row !important;align-items:center;gap:8px !important;font-size:.92rem !important;color:var(--ink) !important;}
+.tick input{width:20px;height:20px;accent-color:var(--meadow);flex:0 0 auto;}
+.sep{width:1px;align-self:stretch;background:var(--line);margin:0 4px;}
 textarea.field{min-height:70px;resize:vertical;}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
 .lbl{font-weight:800;font-size:.82rem;color:var(--ink-soft);}
@@ -95,7 +101,8 @@ textarea.field{min-height:70px;resize:vertical;}
     <span style="flex:1"></span>
     <span id="sync" class="badge local">…</span>
   </div>
-  <p class="hint">Chores, jobs and the big long-term projects. Tick them off as they get done; tap one to add notes, steps or a date.</p>
+  <p class="hint">Chores, jobs and the big long-term projects. Tick them off as they get done; tap one to add notes, steps or a date.
+    Things dated more than 3 months away wait under 🔭 Later and come back by themselves when they get close.</p>
 
   <div class="card">
     <div class="addrow add">
@@ -127,6 +134,7 @@ textarea.field{min-height:70px;resize:vertical;}
       <label>Status<select class="field" name="status"></select></label>
       <label>Do it by<input class="field" type="date" name="due"></label>
     </div>
+    <label class="tick"><input type="checkbox" name="later"> 🔭 Park it under Later (for “someday” things with no date)</label>
     <label>Notes<textarea class="field" name="notes" placeholder="Measurements, ideas, who to call…"></textarea></label>
     <div>
       <div class="lbl">Steps</div>
@@ -191,19 +199,48 @@ const prioRank = p => ({ high: 0, normal: 1, low: 2 }[p.prio] ?? 1);
 const pad = n => String(n).padStart(2, '0');
 const isoDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const today = () => isoDay(new Date());
-const nice = s => new Date(s + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+// "Sat 21 Dec", with the year added when it isn't this year ("Fri 1 Jun 2029").
+function nice(s) {
+  const d = new Date(s + 'T12:00:00');
+  const opts = { weekday: 'short', day: 'numeric', month: 'short' };
+  if (d.getFullYear() !== new Date().getFullYear()) opts.year = 'numeric';
+  return d.toLocaleDateString('en-GB', opts);
+}
+// Days from today to a 'YYYY-MM-DD' date (negative = in the past).
+const daysTo = due => Math.round((new Date(due + 'T12:00:00') - new Date(today() + 'T12:00:00')) / 864e5);
 function dueText(due) {
-  const days = Math.round((new Date(due + 'T12:00:00') - new Date(today() + 'T12:00:00')) / 864e5);
+  const days = daysTo(due);
   if (days < 0) return { cls: 'late', text: `⏰ Overdue · ${nice(due)}` };
   if (days === 0) return { cls: 'late', text: '⏰ Today' };
   if (days === 1) return { cls: 'hot', text: '📅 Tomorrow' };
-  return { cls: days <= 7 ? 'hot' : '', text: `📅 ${nice(due)}` };
+  if (days <= 45) return { cls: days <= 7 ? 'hot' : '', text: `📅 ${nice(due)}` };
+  const months = Math.round(days / 30.4);
+  return { cls: '', text: `📅 ${nice(due)} · in ${months < 24 ? months + ' months' : Math.round(days / 365) + ' years'}` };
 }
+
+/* ───────── Later: things that don't need looking at yet ─────────
+   A project dated more than LATER_DAYS away waits on the 🔭 Later list and comes back to the
+   main list by itself once its date is that close. One with no date is on Later if it's parked there. */
+const LATER_DAYS = 90;
+const isLater = p => p.due ? daysTo(p.due) > LATER_DAYS : !!p.later;
+
+/* The time groups for "By date" (main list) and for the Later list: [emoji + name, test on days to go]. */
+const WHEN_NOW = [
+  ['⏰ Overdue',        d => d < 0],
+  ['📅 This week',      d => d >= 0 && d <= 7],
+  ['🗓️ This month',     d => d > 7 && d <= 31],
+  ['🍂 Next 3 months',  d => d > 31],
+];
+const WHEN_LATER = [
+  ['🗓️ Within a year',  d => d <= 365],
+  ['🔭 A year or more', d => d > 365],
+];
 
 /* ───────── what's on screen (per device) ───────── */
 let projects = {}, buys = {};
 let view = 'todo', who = 'all', area = 'all', q = '';
-try { who = localStorage.getItem('projects_who') || 'all'; } catch (e) {}
+let groupBy = 'size';   // main list: 'size' (chores / jobs / big projects) or 'date' (overdue, this week…)
+try { who = localStorage.getItem('projects_who') || 'all'; groupBy = localStorage.getItem('projects_group') || 'size'; } catch (e) {}
 
 const isDone = p => p.status === 'done';
 function matches(p) {
@@ -220,14 +257,22 @@ const openBuys = id => Object.values(buys).filter(b => b.project === id && !b.bo
 /* ───────── drawing ───────── */
 function draw() {
   const all = Family.entries(projects);
-  const todo = all.filter(([, p]) => !isDone(p)), done = all.filter(([, p]) => isDone(p));
+  const open = all.filter(([, p]) => !isDone(p));
+  const lists = {
+    todo:  open.filter(([, p]) => !isLater(p)),
+    later: open.filter(([, p]) => isLater(p)),
+    done:  all.filter(([, p]) => isDone(p)),
+  };
 
-  $('#viewChips').innerHTML = [['todo', '📋 To do', todo.length], ['done', '✅ Done', done.length]]
-    .map(([id, name, n]) => `<button class="chip${view === id ? ' on' : ''}" data-view="${id}">${name}<span class="n"> ${n}</span></button>`).join('');
+  $('#viewChips').innerHTML = [['todo', '📋 Now'], ['later', '🔭 Later'], ['done', '✅ Done']]
+    .map(([id, name]) => `<button class="chip${view === id ? ' on' : ''}" data-view="${id}">${name}<span class="n"> ${lists[id].length}</span></button>`).join('')
+    + (view === 'todo' ? '<span class="sep"></span>' + [['size', 'By size'], ['date', 'By date']]
+      .map(([id, name]) => `<button class="chip${groupBy === id ? ' on' : ''}" data-group="${id}">${name}</button>`).join('') : '');
   $('#whoChips').innerHTML = [['all', '👪 Everyone'], ...people.map(p => [p, p])]
     .map(([id, name]) => `<button class="chip${who === id ? ' on' : ''}" data-who="${esc(id)}">${esc(name)}</button>`).join('');
 
-  const rows = (view === 'done' ? done : todo).filter(([, p]) => matches(p));
+  const rows = lists[view].filter(([, p]) => matches(p));
+  const filtered = q || who !== 'all' || area !== 'all';
 
   if (!all.length) {
     $('#sections').innerHTML = `<div class="card" style="grid-column:1/-1"><div class="empty"><span class="big">🛠️</span>
@@ -242,15 +287,37 @@ function draw() {
     return;
   }
 
-  // To do: one card per size. Inside: started first, then the urgent ones, then by date.
+  // Soonest date first (no date last), then the urgent ones.
+  const byDate = ([, a], [, b]) => (a.due || '9999').localeCompare(b.due || '9999') || prioRank(a) - prioRank(b) || (a.ts || 0) - (b.ts || 0);
+  const card = (title, list, hint = '') => `<div class="card"><h3>${title}<span class="cnt">${list.length || ''}</span></h3>
+      ${hint ? `<div class="sec-hint">${hint}</div>` : ''}
+      <ul class="list">${list.map(r => itemHTML(r)).join('') || `<div class="empty" style="padding:10px">${filtered ? 'None match.' : 'All clear 🎉'}</div>`}</ul></div>`;
+  // Cut a list into time groups; things without a date go in their own group at the end. Empty groups are left out.
+  const timeGroups = (groups, noDate) => {
+    const dated = rows.filter(([, p]) => p.due).sort(byDate);
+    const out = [];
+    for (const [name, test] of groups) {
+      const list = dated.filter(([, p]) => test(daysTo(p.due)));
+      if (list.length) out.push(card(name, list));
+    }
+    const none = rows.filter(([, p]) => !p.due).sort(byDate);
+    if (none.length) out.push(card(noDate, none));
+    return out.join('') || `<div class="card" style="grid-column:1/-1"><div class="empty">${filtered ? 'None match.' : 'Nothing here.'}</div></div>`;
+  };
+
+  if (view === 'later') {
+    $('#sections').innerHTML = timeGroups(WHEN_LATER, '📌 Someday (no date)');
+    return;
+  }
+  if (groupBy === 'date') {
+    $('#sections').innerHTML = timeGroups(WHEN_NOW, '❔ No date');
+    return;
+  }
+
+  // Now, by size: one card per size. Inside: started first, then the urgent ones, then by date.
   const order = ([, a], [, b]) => (b.status === 'doing') - (a.status === 'doing') || prioRank(a) - prioRank(b)
     || (a.due || '9999').localeCompare(b.due || '9999') || (a.ts || 0) - (b.ts || 0);
-  $('#sections').innerHTML = SIZES.map(s => {
-    const mine = rows.filter(([, p]) => sizeOf(p) === s.id).sort(order);
-    return `<div class="card"><h3>${s.emoji} ${s.name}<span class="cnt">${mine.length || ''}</span></h3>
-      <div class="sec-hint">${s.hint}</div>
-      <ul class="list">${mine.map(r => itemHTML(r)).join('') || `<div class="empty" style="padding:10px">${q || who !== 'all' || area !== 'all' ? 'None match.' : 'All clear 🎉'}</div>`}</ul></div>`;
-  }).join('');
+  $('#sections').innerHTML = SIZES.map(s => card(`${s.emoji} ${s.name}`, rows.filter(([, p]) => sizeOf(p) === s.id).sort(order), s.hint)).join('');
 }
 
 function itemHTML([id, p]) {
@@ -262,7 +329,8 @@ function itemHTML([id, p]) {
   if (p.who) pills.push(`<span class="pill">🧑 ${esc(p.who)}</span>`);
   if (p.due && !isDone(p)) { const d = dueText(p.due); pills.push(`<span class="pill ${d.cls}">${esc(d.text)}</span>`); }
   if (isDone(p) && p.doneAt) pills.push(`<span class="pill">✅ ${esc(nice(p.doneAt))}</span>`);
-  if (view === 'done') { const s = find(SIZES, sizeOf(p)); pills.push(`<span class="pill">${s.emoji} ${s.one}</span>`); }
+  if (view !== 'todo' || groupBy === 'date') { const s = find(SIZES, sizeOf(p)); pills.push(`<span class="pill">${s.emoji} ${s.one}</span>`); }
+  if (view === 'later' && !p.due) pills.push('<span class="pill">🔭 Parked</span>');
   const nb = openBuys(id).length;
   if (nb && !isDone(p)) pills.push(`<span class="pill buy">🛒 ${nb} to buy</span>`);
 
@@ -287,7 +355,12 @@ function toggleDone(id) {
 }
 
 /* ───────── clicks ───────── */
-$('#viewChips').onclick = e => { const b = e.target.closest('[data-view]'); if (b) { view = b.dataset.view; draw(); } };
+$('#viewChips').onclick = e => {
+  const v = e.target.closest('[data-view]'), g = e.target.closest('[data-group]');
+  if (v) view = v.dataset.view;
+  if (g) { groupBy = g.dataset.group; try { localStorage.setItem('projects_group', groupBy); } catch (e) {} }
+  draw();
+};
 $('#whoChips').onclick = e => {
   const b = e.target.closest('[data-who]'); if (!b) return;
   who = b.dataset.who;
@@ -315,8 +388,10 @@ async function addProject() {
   await store.add('projects', {
     title, notes: '', size: $('#newSize').value, area: guessArea(title), who: '',
     prio: 'normal', status: 'todo', due: '', steps: [],
+    later: view === 'later',          // added while looking at Later = parked there
   });
-  view = 'todo'; draw();
+  if (view === 'done') view = 'todo';
+  draw();
   $('#newTitle').focus();
 }
 $('#addBtn').onclick = addProject;
@@ -354,6 +429,7 @@ function openEditor(id) {
   form.prio.value = find(PRIOS, p.prio) ? p.prio : 'normal';
   form.status.value = find(STATUSES, p.status) ? p.status : 'todo';
   form.due.value = p.due || '';
+  form.later.checked = !!p.later;
   form.notes.value = p.notes || '';
   draftSteps = (p.steps || []).map(s => ({ text: s.text || '', done: !!s.done }));
   drawSteps(); drawBuys();
@@ -410,7 +486,7 @@ form.addEventListener('submit', e => {
   store.update('projects', editing, {
     title: form.title.value.trim() || p.title,
     size: form.size.value, area: form.area.value, who: form.who.value,
-    prio: form.prio.value, status, due: form.due.value || '',
+    prio: form.prio.value, status, due: form.due.value || '', later: form.later.checked,
     notes: form.notes.value.trim(),
     steps: draftSteps.filter(s => s.text.trim()).map(s => ({ text: s.text.trim(), done: s.done })),
     doneAt: status === 'done' ? (p.doneAt || today()) : '',

@@ -131,8 +131,9 @@ code readable and commented for a non-expert.
   `tools/fuel/` is only a redirect to the Fuel tab. Visible to everyone (Mitch and Ellie).
 - `tools/projects/`: chores, jobs and big long-term projects. `family_items` tool `projects`, collection `projects`
   `{title, notes, size: chore|job|project, area: house|garden|car|baby|admin|other, who ('' = anyone), prio: high|normal|low,
-  status: todo|doing|done, due, doneAt, steps: [{text, done}]}`; every field but `title` may be missing (the page fills in
-  defaults). `#id=<id>` opens one. The claude.ai skill `tools/projects/claude-skill/projects/SKILL.md` inserts rows straight
+  status: todo|doing|done, due, doneAt, later, steps: [{text, done}]}`; every field but `title` may be missing (the page fills in
+  defaults). Views: Now (by size or by date), 🔭 Later (due more than `LATER_DAYS` = 90 days away, or `later: true` with no
+  date; dated ones come back by themselves), Done. `#id=<id>` opens one. The claude.ai skill `tools/projects/claude-skill/projects/SKILL.md` inserts rows straight
   into that table from chat, so keep those names (update the skill if they change).
 - `tools/to-buy/`: things to buy one day so they aren't forgotten (not food). Tool `to-buy`, collection `items`
   `{name, notes, cat: home|outdoor|baby|clothes|kitchen|car|tech|gift|other, prio: need|want|someday, price (kr, 0 = unknown),
