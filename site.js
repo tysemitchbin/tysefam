@@ -123,6 +123,20 @@ window.SITE = {
       color: 'sun'
     },
     {
+      id: 'projects',
+      name: 'Projects',
+      emoji: '🛠️',
+      description: 'Chores, weekend jobs and the big long-term projects: who, when, steps and what to buy for them.',
+      color: 'meadow'
+    },
+    {
+      id: 'to-buy',
+      name: 'To Buy',
+      emoji: '🛍️',
+      description: 'Things you want to buy one day, so they don’t get forgotten: ski crampons, a stroller, paint…',
+      color: 'peach'
+    },
+    {
       id: 'new-tool-template',
       name: 'New Tool Template',
       emoji: '🧪',

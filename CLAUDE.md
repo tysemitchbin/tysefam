@@ -129,6 +129,16 @@ code readable and commented for a non-expert.
   `{car, km, liters, nok?, date ('' = unknown), ts, by}`: Mitch's claude.ai skill `fuel-log` inserts rows straight
   into that table, so keep those names. L/100 km, MPG, tire age and insights are worked out on the page.
   `tools/fuel/` is only a redirect to the Fuel tab. Visible to everyone (Mitch and Ellie).
+- `tools/projects/`: chores, jobs and big long-term projects. `family_items` tool `projects`, collection `projects`
+  `{title, notes, size: chore|job|project, area: house|garden|car|baby|admin|other, who ('' = anyone), prio: high|normal|low,
+  status: todo|doing|done, due, doneAt, steps: [{text, done}]}`; every field but `title` may be missing (the page fills in
+  defaults). `#id=<id>` opens one. The claude.ai skill `tools/projects/claude-skill/projects/SKILL.md` inserts rows straight
+  into that table from chat, so keep those names (update the skill if they change).
+- `tools/to-buy/`: things to buy one day so they aren't forgotten (not food). Tool `to-buy`, collection `items`
+  `{name, notes, cat: home|outdoor|baby|clothes|kitchen|car|tech|gift|other, prio: need|want|someday, price (kr, 0 = unknown),
+  where, link, for ('' / a person / 'baby'), project (a Projects id), bought, boughtAt}`. `#id=<id>` opens one,
+  `#project=<id>` shows a project's things; the Projects edit box lists and adds them too. Skill:
+  `tools/to-buy/claude-skill/to-buy/SKILL.md`, same rules as above.
 - `tools/packing/`: shared packing checklists in `family_items` (tool `packing`: `lists`, `items`, `trip`).
 - `tools/energy/`: Tibber prices + usage per house, plus a Bills list. The page calls the `energy`
   edge function (`supabase/functions/energy/`), which reads Tibber/Elvia tokens from

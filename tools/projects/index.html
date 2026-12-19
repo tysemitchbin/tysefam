@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Projects</title>
+
+<!-- ════════════════════════════════════════════════════════════════
+     PROJECTS: everything that needs doing, from a 10-minute chore to a
+     job that takes months. Shared, so both of you see the same list.
+
+     Saved in Family.store('projects'), collection 'projects', one item each:
+       { title, notes,
+         size    'chore' (quick, under an hour) | 'job' (an afternoon or a weekend)
+                 | 'project' (weeks or months, usually in steps)
+         area    'house' | 'garden' | 'car' | 'baby' | 'admin' | 'other'
+         who     '' (anyone) or a name from SITE.people
+         prio    'high' | 'normal' | 'low'
+         status  'todo' | 'doing' | 'done'
+         due     'YYYY-MM-DD' or ''      doneAt  'YYYY-MM-DD' (set when ticked off)
+         steps   [{ text, done }]        (any size can have steps)
+         ts, by  (added automatically) }
+     Every field but `title` may be missing: the page fills in the defaults.
+     Claude adds projects straight into this table from chat (the skill is in
+     claude-skill/projects/SKILL.md), so keep these names as they are.
+
+     Things to buy for a project live on the To Buy page (tools/to-buy/),
+     linked by their `project` field = this project's id.
+
+     Open  …/projects/#id=<id>  to go straight to one project.
+═════════════════════════════════════════════════════════════════ -->
+
+<link rel="stylesheet" href="../../shared/family.css">
+<style>
+.bar-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;}
+.bar-row:last-child{margin-bottom:0;}
+.chip{border:2px solid var(--line);background:#fff;color:var(--forest);border-radius:999px;padding:6px 12px;font-weight:800;font-size:.88rem;}
+.chip.on{background:var(--meadow);border-color:var(--meadow);color:#fff;}
+.chip .n{opacity:.7;font-weight:700;margin-left:2px;}
+.search{flex:1;min-width:150px;border:2px solid var(--line);border-radius:999px;padding:7px 14px;outline:none;background:#fff;}
+.search:focus{border-color:var(--meadow);}
+select.small{border:2px solid var(--line);border-radius:999px;padding:6px 10px;background:#fff;font-weight:700;font-size:.88rem;color:var(--forest);}
+
+.sections{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:18px;align-items:start;}
+.sections .card{margin:0;}
+.card h3 .cnt{margin-left:auto;font-family:'Nunito',sans-serif;font-size:.8rem;font-weight:800;color:var(--ink-soft);}
+.card h3 small{font-family:'Nunito',sans-serif;font-weight:700;font-size:.78rem;color:var(--ink-soft);}
+.sec-hint{font-size:.8rem;color:var(--ink-soft);margin:-8px 0 6px;}
+
+.item .txt{cursor:pointer;}
+.item.doing{background:linear-gradient(90deg,#fff8e1,transparent);border-radius:10px;}
+.ttl{font-weight:800;}
+.pills{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;}
+.pill{font-size:.72rem;font-weight:800;padding:1px 8px;border-radius:999px;background:#eef0e8;color:var(--ink-soft);}
+.pill.hot{background:#fde3d4;color:#c4612e;}
+.pill.late{background:#fbd9e3;color:#b83c63;}
+.pill.doing{background:#fff0c2;color:#9a7a12;}
+.pill.buy{background:#e3eff4;color:#3f7d93;}
+.note{font-size:.8rem;color:var(--ink-soft);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.prog{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:.78rem;font-weight:700;color:var(--ink-soft);}
+.mini{flex:0 0 70px;height:7px;border-radius:999px;background:#eef0e8;overflow:hidden;}
+.mini>div{height:100%;background:var(--meadow);}
+.prog .next{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+
+/* on phones the add box gets its own line, with the choice and button underneath */
+@media(max-width:560px){.addrow.add{flex-wrap:wrap;}.addrow.add input{flex:1 0 100%;}.addrow.add select{flex:1 !important;}}
+
+/* the edit box */
+dialog{border:none;border-radius:20px;padding:0;max-width:520px;width:calc(100% - 24px);box-shadow:var(--shadow-lg);background:var(--paper);color:var(--ink);}
+dialog::backdrop{background:rgba(60,65,56,.35);}
+dialog form{padding:20px;display:flex;flex-direction:column;gap:12px;}
+dialog h3{margin:0;color:var(--forest);}
+dialog label{font-weight:800;font-size:.82rem;color:var(--ink-soft);display:flex;flex-direction:column;gap:5px;}
+dialog .field{width:100%;}
+textarea.field{min-height:70px;resize:vertical;}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.lbl{font-weight:800;font-size:.82rem;color:var(--ink-soft);}
+.steps-edit{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;}
+.steps-edit li{display:flex;gap:8px;align-items:center;}
+.steps-edit input[type=text]{flex:1;min-width:0;border:2px solid var(--line);border-radius:10px;padding:6px 10px;outline:none;}
+.steps-edit input[type=text]:focus{border-color:var(--meadow);}
+.steps-edit input[type=checkbox]{width:20px;height:20px;accent-color:var(--meadow);flex:0 0 auto;}
+.steps-edit li.done input[type=text]{text-decoration:line-through;color:var(--ink-soft);}
+.buys{margin:6px 0 0;padding-left:20px;font-size:.92rem;}
+.dlg-acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:4px;}
+.dlg-acts .btn.danger{background:#fff;color:var(--blossom-deep);border:2px solid #f6d3de;margin-right:auto;}
+.added{font-size:.78rem;color:var(--ink-soft);}
+</style>
+</head>
+<body data-tool="projects">
+
+<main class="wrap">
+  <div class="page-head">
+    <span class="emoji">🛠️</span><h1>Projects</h1>
+    <span style="flex:1"></span>
+    <span id="sync" class="badge local">…</span>
+  </div>
+  <p class="hint">Chores, jobs and the big long-term projects. Tick them off as they get done; tap one to add notes, steps or a date.</p>
+
+  <div class="card">
+    <div class="addrow add">
+      <input id="newTitle" placeholder="What needs doing? e.g. Fix the dripping tap" maxlength="120">
+      <select id="newSize" style="flex:0 0 auto;width:auto"></select>
+      <button class="btn" id="addBtn">Add</button>
+    </div>
+    <div class="bar-row" id="viewChips"></div>
+    <div class="bar-row">
+      <span id="whoChips" style="display:flex;gap:6px;flex-wrap:wrap"></span>
+      <select class="small" id="areaPick" aria-label="Area"></select>
+      <input class="search" id="search" type="search" placeholder="🔎 Search">
+    </div>
+  </div>
+
+  <div class="sections" id="sections"></div>
+</main>
+
+<!-- Edit one project -->
+<dialog id="dlg">
+  <form method="dialog" id="dlgForm">
+    <h3 id="dlgTitle">✏️ Edit</h3>
+    <label>What<input class="field" name="title" required maxlength="120"></label>
+    <div class="two">
+      <label>How big<select class="field" name="size"></select></label>
+      <label>Area<select class="field" name="area"></select></label>
+      <label>Who<select class="field" name="who"></select></label>
+      <label>How soon<select class="field" name="prio"></select></label>
+      <label>Status<select class="field" name="status"></select></label>
+      <label>Do it by<input class="field" type="date" name="due"></label>
+    </div>
+    <label>Notes<textarea class="field" name="notes" placeholder="Measurements, ideas, who to call…"></textarea></label>
+    <div>
+      <div class="lbl">Steps</div>
+      <ul class="steps-edit" id="stepList"></ul>
+      <div class="addrow" style="margin:8px 0 0">
+        <input id="newStep" placeholder="Add a step…" maxlength="120">
+        <button class="btn sm" type="button" id="addStep">＋</button>
+      </div>
+    </div>
+    <div id="buyBox"></div>
+    <div class="added" id="addedBy"></div>
+    <div class="dlg-acts">
+      <button class="btn danger" type="button" id="dlgDelete">🗑 Delete</button>
+      <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn" value="save">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="../../site.js"></script>
+<script src="../../shared/family.js"></script>
+<script>
+const TOOL_ID = 'projects';
+const store = Family.store(TOOL_ID);
+const buyStore = Family.store('to-buy');    // the To Buy page, for "things to buy for this project"
+const $ = s => document.querySelector(s);
+const esc = Family.esc;
+const people = Family.site.people || [];
+
+/* ───────── the choices (ids are what's saved, so don't rename them) ───────── */
+const SIZES = [
+  { id: 'chore',   emoji: '🧹', name: 'Quick chores', one: 'Quick chore', hint: 'Under an hour' },
+  { id: 'job',     emoji: '🔨', name: 'Jobs',         one: 'Job',         hint: 'An afternoon or a weekend' },
+  { id: 'project', emoji: '🏗️', name: 'Big projects', one: 'Big project', hint: 'Weeks or months, bit by bit' },
+];
+const AREAS = [
+  { id: 'house',  emoji: '🏠', name: 'House' },
+  { id: 'garden', emoji: '🌿', name: 'Garden & outside' },
+  { id: 'car',    emoji: '🚗', name: 'Cars' },
+  { id: 'baby',   emoji: '👶', name: 'Baby' },
+  { id: 'admin',  emoji: '📄', name: 'Admin & paperwork' },
+  { id: 'other',  emoji: '✨', name: 'Other' },
+];
+const PRIOS = [
+  { id: 'high',   name: '🔥 Soon' },
+  { id: 'normal', name: '🙂 Normal' },
+  { id: 'low',    name: '🐢 Whenever' },
+];
+const STATUSES = [
+  { id: 'todo',  name: '📋 To do' },
+  { id: 'doing', name: '▶️ Started' },
+  { id: 'done',  name: '✅ Done' },
+];
+const WHO = [['', '🤝 Anyone'], ...people.map(p => [p, `🧑 ${p}`])];
+
+const find = (list, id) => list.find(x => x.id === id);
+const sizeOf = p => find(SIZES, p.size) ? p.size : 'job';
+const areaOf = p => find(AREAS, p.area) || find(AREAS, 'other');
+const prioRank = p => ({ high: 0, normal: 1, low: 2 }[p.prio] ?? 1);
+
+/* ───────── dates ───────── */
+const pad = n => String(n).padStart(2, '0');
+const isoDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const today = () => isoDay(new Date());
+const nice = s => new Date(s + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+function dueText(due) {
+  const days = Math.round((new Date(due + 'T12:00:00') - new Date(today() + 'T12:00:00')) / 864e5);
+  if (days < 0) return { cls: 'late', text: `⏰ Overdue · ${nice(due)}` };
+  if (days === 0) return { cls: 'late', text: '⏰ Today' };
+  if (days === 1) return { cls: 'hot', text: '📅 Tomorrow' };
+  return { cls: days <= 7 ? 'hot' : '', text: `📅 ${nice(due)}` };
+}
+
+/* ───────── what's on screen (per device) ───────── */
+let projects = {}, buys = {};
+let view = 'todo', who = 'all', area = 'all', q = '';
+try { who = localStorage.getItem('projects_who') || 'all'; } catch (e) {}
+
+const isDone = p => p.status === 'done';
+function matches(p) {
+  if (who !== 'all' && (p.who || '') !== who && p.who) return false;   // "Anyone" jobs show for everyone
+  if (area !== 'all' && areaOf(p).id !== area) return false;
+  if (q) {
+    const hay = [p.title, p.notes, ...(p.steps || []).map(s => s.text)].join(' ').toLowerCase();
+    if (!hay.includes(q)) return false;
+  }
+  return true;
+}
+const openBuys = id => Object.values(buys).filter(b => b.project === id && !b.bought);
+
+/* ───────── drawing ───────── */
+function draw() {
+  const all = Family.entries(projects);
+  const todo = all.filter(([, p]) => !isDone(p)), done = all.filter(([, p]) => isDone(p));
+
+  $('#viewChips').innerHTML = [['todo', '📋 To do', todo.length], ['done', '✅ Done', done.length]]
+    .map(([id, name, n]) => `<button class="chip${view === id ? ' on' : ''}" data-view="${id}">${name}<span class="n"> ${n}</span></button>`).join('');
+  $('#whoChips').innerHTML = [['all', '👪 Everyone'], ...people.map(p => [p, p])]
+    .map(([id, name]) => `<button class="chip${who === id ? ' on' : ''}" data-who="${esc(id)}">${esc(name)}</button>`).join('');
+
+  const rows = (view === 'done' ? done : todo).filter(([, p]) => matches(p));
+
+  if (!all.length) {
+    $('#sections').innerHTML = `<div class="card" style="grid-column:1/-1"><div class="empty"><span class="big">🛠️</span>
+      Nothing on the list yet. Add the first thing above, big or small.</div></div>`;
+    return;
+  }
+
+  if (view === 'done') {
+    rows.sort((a, b) => (b[1].doneAt || '').localeCompare(a[1].doneAt || '') || (b[1].ts || 0) - (a[1].ts || 0));
+    $('#sections').innerHTML = `<div class="card" style="grid-column:1/-1"><h3>✅ Done<span class="cnt">${rows.length}</span></h3>
+      <ul class="list">${rows.map(r => itemHTML(r)).join('') || '<div class="empty">Nothing here.</div>'}</ul></div>`;
+    return;
+  }
+
+  // To do: one card per size. Inside: started first, then the urgent ones, then by date.
+  const order = ([, a], [, b]) => (b.status === 'doing') - (a.status === 'doing') || prioRank(a) - prioRank(b)
+    || (a.due || '9999').localeCompare(b.due || '9999') || (a.ts || 0) - (b.ts || 0);
+  $('#sections').innerHTML = SIZES.map(s => {
+    const mine = rows.filter(([, p]) => sizeOf(p) === s.id).sort(order);
+    return `<div class="card"><h3>${s.emoji} ${s.name}<span class="cnt">${mine.length || ''}</span></h3>
+      <div class="sec-hint">${s.hint}</div>
+      <ul class="list">${mine.map(r => itemHTML(r)).join('') || `<div class="empty" style="padding:10px">${q || who !== 'all' || area !== 'all' ? 'None match.' : 'All clear 🎉'}</div>`}</ul></div>`;
+  }).join('');
+}
+
+function itemHTML([id, p]) {
+  const a = areaOf(p), steps = p.steps || [], n = steps.filter(s => s.done).length;
+  const pills = [`<span class="pill">${a.emoji} ${esc(a.name)}</span>`];
+  if (p.status === 'doing') pills.push('<span class="pill doing">▶️ Started</span>');
+  if (p.prio === 'high' && !isDone(p)) pills.push('<span class="pill hot">🔥 Soon</span>');
+  if (p.prio === 'low' && !isDone(p)) pills.push('<span class="pill">🐢 Whenever</span>');
+  if (p.who) pills.push(`<span class="pill">🧑 ${esc(p.who)}</span>`);
+  if (p.due && !isDone(p)) { const d = dueText(p.due); pills.push(`<span class="pill ${d.cls}">${esc(d.text)}</span>`); }
+  if (isDone(p) && p.doneAt) pills.push(`<span class="pill">✅ ${esc(nice(p.doneAt))}</span>`);
+  if (view === 'done') { const s = find(SIZES, sizeOf(p)); pills.push(`<span class="pill">${s.emoji} ${s.one}</span>`); }
+  const nb = openBuys(id).length;
+  if (nb && !isDone(p)) pills.push(`<span class="pill buy">🛒 ${nb} to buy</span>`);
+
+  const next = steps.find(s => !s.done);
+  const prog = steps.length ? `<div class="prog"><div class="mini"><div style="width:${Math.round(n / steps.length * 100)}%"></div></div>
+      ${n}/${steps.length}${next && !isDone(p) ? `<span class="next">· Next: ${esc(next.text)}</span>` : ''}</div>` : '';
+  const note = p.notes && !steps.length ? `<div class="note">${esc(p.notes.split('\n')[0])}</div>` : '';
+
+  return `<li class="item${isDone(p) ? ' done' : ''}${p.status === 'doing' ? ' doing' : ''}" data-id="${esc(id)}">
+    <div class="check${isDone(p) ? ' done' : ''}" role="checkbox" aria-checked="${isDone(p)}" tabindex="0" title="Done"></div>
+    <div class="txt"><div class="ttl">${esc(p.title || '(no name)')}</div><div class="pills">${pills.join('')}</div>${prog}${note}</div>
+  </li>`;
+}
+
+/* ───────── ticking off ───────── */
+function toggleDone(id) {
+  const p = projects[id]; if (!p) return;
+  if (isDone(p)) return store.update('projects', id, { status: 'todo', doneAt: '' });
+  const left = (p.steps || []).filter(s => !s.done).length;
+  if (left && !confirm(`${left} step${left > 1 ? 's are' : ' is'} not ticked yet. Mark “${p.title}” as done anyway?`)) return;
+  store.update('projects', id, { status: 'done', doneAt: today() });
+}
+
+/* ───────── clicks ───────── */
+$('#viewChips').onclick = e => { const b = e.target.closest('[data-view]'); if (b) { view = b.dataset.view; draw(); } };
+$('#whoChips').onclick = e => {
+  const b = e.target.closest('[data-who]'); if (!b) return;
+  who = b.dataset.who;
+  try { localStorage.setItem('projects_who', who); } catch (e) {}
+  draw();
+};
+$('#areaPick').innerHTML = `<option value="all">🗂️ All areas</option>` + AREAS.map(a => `<option value="${a.id}">${a.emoji} ${esc(a.name)}</option>`).join('');
+$('#areaPick').onchange = e => { area = e.target.value; draw(); };
+$('#search').oninput = e => { q = e.target.value.trim().toLowerCase(); draw(); };
+$('#sections').addEventListener('click', e => {
+  const li = e.target.closest('.item'); if (!li) return;
+  if (e.target.closest('.check')) toggleDone(li.dataset.id);
+  else if (e.target.closest('.txt')) openEditor(li.dataset.id);
+});
+$('#sections').addEventListener('keydown', e => {
+  if ((e.key === ' ' || e.key === 'Enter') && e.target.matches('.check')) { e.preventDefault(); toggleDone(e.target.closest('.item').dataset.id); }
+});
+
+/* ───────── adding ───────── */
+$('#newSize').innerHTML = SIZES.map(s => `<option value="${s.id}"${s.id === 'job' ? ' selected' : ''}>${s.emoji} ${s.one}</option>`).join('');
+async function addProject() {
+  const title = $('#newTitle').value.trim();
+  if (!title) return;
+  $('#newTitle').value = '';
+  await store.add('projects', {
+    title, notes: '', size: $('#newSize').value, area: guessArea(title), who: '',
+    prio: 'normal', status: 'todo', due: '', steps: [],
+  });
+  view = 'todo'; draw();
+  $('#newTitle').focus();
+}
+$('#addBtn').onclick = addProject;
+$('#newTitle').addEventListener('keydown', e => { if (e.key === 'Enter') addProject(); });
+
+// A rough guess at the area from the words used (English + Norwegian). Easy to change after.
+function guessArea(t) {
+  t = t.toLowerCase();
+  if (/\b(car|tyre|tire|oil|wiper|brus|snøskred|outlander|voyager|eu-kontroll|bil|dekk)/.test(t)) return 'car';
+  if (/\b(garden|lawn|hedge|fence|gutter|shed|deck|terrace|snow|hage|plen|gjerde|takrenne|terrasse|snø)/.test(t)) return 'garden';
+  if (/\b(baby|tor|cot|pram|stroller|nursery|barn)\b/.test(t)) return 'baby';
+  if (/\b(tax|insurance|bank|forms?|apply|application|passport|book|call|email|skatt|forsikring|søknad|nav)\b/.test(t)) return 'admin';
+  if (/\b(paint|wall|door|window|tap|sink|shelf|shelves|kitchen|bathroom|floor|light|lamp|roof|room|maling|vegg|dør|vindu|kjøkken|bad|gulv|tak)/.test(t)) return 'house';
+  return 'other';
+}
+
+/* ───────── the edit box ───────── */
+const dlg = $('#dlg'), form = $('#dlgForm');
+const opts = list => list.map(x => `<option value="${esc(x.id)}">${x.emoji ? x.emoji + ' ' : ''}${esc(x.one || x.name)}</option>`).join('');
+form.size.innerHTML = opts(SIZES);
+form.area.innerHTML = opts(AREAS);
+form.prio.innerHTML = opts(PRIOS);
+form.status.innerHTML = opts(STATUSES);
+form.who.innerHTML = WHO.map(([w, l]) => `<option value="${esc(w)}">${esc(l)}</option>`).join('');
+
+let editing = null, draftSteps = [];
+function openEditor(id) {
+  const p = projects[id]; if (!p) return;
+  editing = id;
+  $('#dlgTitle').textContent = `${find(SIZES, sizeOf(p)).emoji} Edit`;
+  form.title.value = p.title || '';
+  form.size.value = sizeOf(p);
+  form.area.value = areaOf(p).id;
+  form.who.value = WHO.some(w => w[0] === (p.who || '')) ? (p.who || '') : '';
+  form.prio.value = find(PRIOS, p.prio) ? p.prio : 'normal';
+  form.status.value = find(STATUSES, p.status) ? p.status : 'todo';
+  form.due.value = p.due || '';
+  form.notes.value = p.notes || '';
+  draftSteps = (p.steps || []).map(s => ({ text: s.text || '', done: !!s.done }));
+  drawSteps(); drawBuys();
+  $('#addedBy').textContent = p.ts ? `Added by ${p.by || 'someone'} on ${nice(isoDay(new Date(p.ts)))}` : '';
+  if (!dlg.open) dlg.showModal();
+}
+
+// Steps are edited as a draft and only saved with the Save button.
+function drawSteps() {
+  $('#stepList').innerHTML = draftSteps.map((s, i) => `<li class="${s.done ? 'done' : ''}" data-i="${i}">
+      <input type="checkbox"${s.done ? ' checked' : ''} aria-label="Done">
+      <input type="text" value="${esc(s.text)}" maxlength="120">
+      <button type="button" class="del" title="Remove step">✕</button></li>`).join('');
+}
+$('#stepList').addEventListener('input', e => {
+  const li = e.target.closest('li'); if (!li) return;
+  const s = draftSteps[li.dataset.i];
+  if (e.target.type === 'checkbox') { s.done = e.target.checked; li.classList.toggle('done', s.done); }
+  else s.text = e.target.value;
+});
+$('#stepList').addEventListener('click', e => {
+  if (!e.target.closest('.del')) return;
+  draftSteps.splice(e.target.closest('li').dataset.i, 1); drawSteps();
+});
+function addStep() {
+  const text = $('#newStep').value.trim(); if (!text) return;
+  draftSteps.push({ text, done: false }); drawSteps();
+  $('#newStep').value = ''; $('#newStep').focus();
+}
+$('#addStep').onclick = addStep;
+$('#newStep').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addStep(); } });
+
+// Things to buy for this project (they live on the To Buy page).
+function drawBuys() {
+  const list = Object.values(buys).filter(b => b.project === editing).sort((a, b) => !!a.bought - !!b.bought);
+  $('#buyBox').innerHTML = `<div class="lbl">🛒 Things to buy for this</div>
+    ${list.length ? `<ul class="buys">${list.map(b => `<li${b.bought ? ' style="text-decoration:line-through;color:var(--ink-soft)"' : ''}>${esc(b.name)}</li>`).join('')}</ul>` : ''}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <button class="btn ghost sm" type="button" id="addBuy">＋ Add something to buy</button>
+      ${list.length ? `<a class="btn ghost sm" href="../to-buy/#project=${encodeURIComponent(editing)}" style="text-decoration:none">Open in To Buy →</a>` : ''}
+    </div>`;
+  $('#addBuy').onclick = async () => {
+    const name = (prompt('What do you need to buy for this?') || '').trim();
+    if (!name) return;
+    await buyStore.add('items', { name, notes: '', cat: 'home', prio: 'need', price: 0, where: '', link: '', for: '', project: editing, bought: false });
+  };
+}
+
+// Saving happens when the Save button submits the form (Cancel and the Esc key just close it).
+form.addEventListener('submit', e => {
+  if (e.submitter?.value !== 'save' || !editing) return;
+  const p = projects[editing] || {};
+  const status = form.status.value;
+  store.update('projects', editing, {
+    title: form.title.value.trim() || p.title,
+    size: form.size.value, area: form.area.value, who: form.who.value,
+    prio: form.prio.value, status, due: form.due.value || '',
+    notes: form.notes.value.trim(),
+    steps: draftSteps.filter(s => s.text.trim()).map(s => ({ text: s.text.trim(), done: s.done })),
+    doneAt: status === 'done' ? (p.doneAt || today()) : '',
+  });
+});
+dlg.addEventListener('close', () => { editing = null; if (location.hash) history.replaceState(null, '', location.pathname); });
+$('#dlgDelete').onclick = () => {
+  if (!editing || !confirm(`Delete “${projects[editing].title}”?`)) return;
+  store.remove('projects', editing); dlg.close('cancel');
+};
+
+/* ───────── live data ───────── */
+store.ready.then(() => {
+  const cloud = store.mode === 'cloud';
+  $('#sync').className = 'badge ' + (cloud ? 'ok' : 'local');
+  $('#sync').textContent = cloud ? '☁️ Synced' : '📴 This device only';
+});
+let openedFromLink = false;
+store.watch('projects', v => {
+  projects = v; draw();
+  // A link like …/projects/#id=abc opens that project (Claude sends these after adding one).
+  const m = location.hash.match(/(?:^#|&)id=([^&]+)/);
+  if (m && !openedFromLink && projects[decodeURIComponent(m[1])]) { openedFromLink = true; openEditor(decodeURIComponent(m[1])); }
+});
+buyStore.watch('items', v => { buys = v; draw(); if (editing) drawBuys(); });
+</script>
+</body>
+</html>
