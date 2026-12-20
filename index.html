@@ -409,6 +409,8 @@ async function cookbookTiles() {
   store.watch('plan', v => { plans = v; redraw(); });
   store.watch('shop', v => { ticks = v; redraw(); });
   store.watch('shopExtra', v => { extras = v; redraw(); });
+  // Real prices from grocery receipts, so tonight's cost matches what the Cookbook shows.
+  store.watch('prices', v => { if (Cook.setReceiptPrices) Cook.setReceiptPrices(Object.values(v)); redraw(); });
   show('#tMeals'); show('#tShop');
 }
 
