@@ -10,6 +10,8 @@
 
    Cook.price(recipe) → { total, perServing, lines: [{ line, kr, known, wholePack }], unknown }
    The page uses the total to put the recipe in a cost group (under 100 kr, 100–200 kr…).
+   Prices from the family's own receipts (see "real prices from the family's receipts" below)
+   win over the typical prices in the table.
    If you know what it really costs, type it in the edit box and that's used instead.
 
    PRICES: update these now and then. Rough late-2026 prices at Rema/Kiwi/Meny.
@@ -340,6 +342,80 @@
   const LEAVES = /\b(leaves|leaf|sprigs?|kvister?|blad(?:er)?|stilker?|stalks?|stems?)\b/;
   const COOKED = /\bcooked\b|\bkokt|leftover|rester/;
 
+  /* ───────── real prices from the family's receipts ─────────
+     The `grocery-receipt` Claude skill reads receipt photos and saves one row per thing bought
+     in family_items (tool 'cookbook', collection 'prices'), exactly as it was on the receipt:
+       { name: 'Kjøttdeig 14%', words: ['kjøttdeig', 'mince', 'ground beef'],
+         kr: 54.9, qty: 400, unit: 'g',            ← 400 g cost 54.90 kr  (unit: g kg ml dl l pcs)
+         store: 'Kiwi', date: '2026-12-14', line: 'KJØTTDEIG 14% 400G 54,90' }
+     The page hands those rows to Cook.setReceiptPrices(). Each one is hooked onto the table row
+     above that the first of its words the table knows lands on (kjøttdeig → the mince row), and that row's prices are
+     scaled to match what you really paid. So a receipt for mince at 137 kr/kg makes the pack price
+     (`buy`) and the portion price follow along. A thing the table doesn't know gets a row of its own.
+     When the same table row has several receipts, the newest one that names the ingredient wins. */
+  const UNIT_OF = { g: ['kg', 0.001], kg: ['kg', 1], ml: ['l', 0.001], cl: ['l', 0.01], dl: ['l', 0.1], l: ['l', 1],
+    pcs: ['each', 1], stk: ['each', 1], each: ['each', 1] };
+  const MONEY = ['kg', 'l', 'each', 'pack', 'buy', 'def', 'leaf', 'slice'];   // the fields that are kroner
+  const escRe = w => String(w).toLowerCase().trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  let RECEIPTS = { byRow: {}, loose: [] };
+
+  // What one receipt row says in the units the table uses: { kg: 137.25 } or { l: 24.9 } or { each: 4.4 }.
+  function unitPrice(x) {
+    const u = UNIT_OF[String(x.unit || '').toLowerCase()];
+    const kr = +x.kr, q = +x.qty || 1;
+    if (!u || !(kr > 0) || !(q > 0)) return null;
+    return { [u[0]]: kr / (q * u[1]) };
+  }
+
+  // The table row `base`, with every price scaled to what the receipt says.
+  function scaled(base, have) {
+    const d = base.d || 1, w = base.w;
+    let ratio = null;
+    if (base.kg && have.kg) ratio = have.kg / base.kg;
+    else if (base.l && have.l) ratio = have.l / base.l;
+    else if (base.each && have.each) ratio = have.each / base.each;
+    else if (base.kg && have.l) ratio = have.l / d / base.kg;                 // a litre of it weighs d kg
+    else if (base.l && have.kg) ratio = have.kg * d / base.l;
+    else if (base.each && have.kg && w) ratio = have.kg * w / 1000 / base.each;  // one piece weighs w grams
+    else if (base.kg && have.each && w) ratio = have.each / (w / 1000) / base.kg;
+    if (!ratio || !isFinite(ratio)) return null;
+    const out = Object.assign({}, base);
+    MONEY.forEach(k => { if (out[k] != null) out[k] = Math.round(out[k] * ratio * 100) / 100; });
+    return out;
+  }
+
+  function setReceiptPrices(rows) {
+    const byRow = {}, loose = [];
+    (rows || []).forEach(x => {
+      const have = unitPrice(x);
+      const words = (Array.isArray(x.words) ? x.words : [x.name]).filter(Boolean);
+      if (!have || !words.length) return;
+      const re = new RegExp('(?:^|[^a-zæøåäöüéèáàíóúñç])(?:' + words.map(escRe).join('|') + ')', 'i');
+      // The table row it belongs to: the first of its words the table knows ("lettmelk" no, "milk" yes).
+      let row = -1;
+      for (const w of words) { row = PRICES.findIndex(([t]) => t.test(String(w).toLowerCase())); if (row >= 0) break; }
+      const r = { re, name: x.name || words[0], store: x.store || '', date: x.date || '', ts: x.ts || 0 };
+      if (row >= 0) {
+        r.info = scaled(PRICES[row][1], have);
+        if (r.info) (byRow[row] = byRow[row] || []).push(r);
+      } else {
+        r.info = Object.assign({ def: 8 }, have);      // something the table doesn't know yet
+        loose.push(r);
+      }
+    });
+    const newest = (a, b) => (b.date || '').localeCompare(a.date || '') || b.ts - a.ts;
+    Object.values(byRow).forEach(list => list.sort(newest));
+    loose.sort(newest);
+    RECEIPTS = { byRow, loose, count: Object.values(byRow).reduce((n, l) => n + l.length, 0) + loose.length };
+  }
+
+  // The receipt that prices this line, if any.
+  function receiptFor(row, main, l) {
+    const list = row >= 0 ? RECEIPTS.byRow[row] : RECEIPTS.loose.filter(x => x.re.test(main) || x.re.test(l));
+    if (!list || !list.length) return null;
+    return list.find(x => x.re.test(main)) || list.find(x => x.re.test(l)) || (row >= 0 ? list[0] : null);
+  }
+
   // What one ingredient line costs. serves = how many the recipe is for (for "Salmon" with no amount).
   function lineCost(line, serves = 4) {
     const l = line.toLowerCase();
@@ -349,9 +425,11 @@
     const hit = PRICES.find(([re]) => re.test(main)) || PRICES.find(([re]) => re.test(l));
     // Which thing it is ("cilantro" and "basil" are different pots, even though they share a price row).
     const key = hit ? PRICES.indexOf(hit) + ':' + (hit[0].exec(main) || hit[0].exec(l))[0].replace(/^[^a-zæøå]+/i, '') : '';
-    const p = hit ? hit[1] : UNKNOWN;
+    const rc = receiptFor(hit ? PRICES.indexOf(hit) : -1, main, l);    // a real price from a receipt?
+    const p = rc ? rc.info : hit ? hit[1] : UNKNOWN;
+    const receipt = rc ? { name: rc.name, store: rc.store, date: rc.date } : undefined;
     const a = amountOf(line);
-    if (isOptional(line, a)) return { line, kr: 0, known: !!hit, optional: true };   // "Bacon (optional)": not counted
+    if (isOptional(line, a)) return { line, kr: 0, known: !!(hit || rc), optional: true };   // "Bacon (optional)": not counted
     let kr;
     if (a.kg != null) kr = p.kg ? a.kg * p.kg : p.l != null ? a.kg * p.l : p.each ? a.kg * 1000 / (p.w || 400) * p.each : a.kg * UNKNOWN.kg;
     else if (a.l != null) kr = p.l != null ? a.l * p.l : p.kg ? a.l * (p.d || 1) * p.kg : p.each ? a.l * 1000 / (p.w || 400) * p.each : a.l * UNKNOWN.kg;
@@ -363,7 +441,7 @@
     else kr = p.def ?? p.each ?? 8;
     if (p.cooked && COOKED.test(l) && (a.kg != null || a.l != null)) kr *= p.cooked;   // "3 cups cooked rice" = 1 cup dry
     kr = Math.min(Math.max(kr, 0), 3000);
-    return { line, kr: Math.round(kr * 2) / 2, known: !!hit, key, buy: p.buy };
+    return { line, kr: Math.round(kr * 2) / 2, known: !!(hit || rc), key: key || (rc ? 'r:' + rc.name : ''), buy: p.buy, receipt };
   }
 
   function price(r) {
@@ -388,6 +466,8 @@
   }
 
   window.Cook.price = price;
+  window.Cook.setReceiptPrices = setReceiptPrices;
+  window.Cook.receiptCount = () => RECEIPTS.count || 0;
   window.Cook.amountOf = amountOf;   // nutrition.js reads amounts the same way
   window.Cook.mainPart = mainPart;
   window.Cook.isOptional = isOptional;

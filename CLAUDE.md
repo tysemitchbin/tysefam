@@ -98,7 +98,11 @@ code readable and commented for a non-expert.
   with a weight in brackets ("1 turkey (6 kg)") uses the weight; no amount on a meat/fish/side = a normal
   portion per serving (`serve`); "X (optional)" with no amount isn't counted. Its `amountOf` is shared with
   nutrition.js. The Cost group is the kr band (under 100, 100–200 … over 500), or `priceNok` if someone typed
-  the real cost. **Update its PRICES table now and then.**
+  the real cost. **Update its PRICES table now and then.** Real prices from grocery receipts win over that table:
+  the claude.ai skill `tools/cookbook/claude-skill/grocery-receipt/SKILL.md` reads receipt photos and upserts rows into
+  collection `prices` (id = short slug of the thing, `{name, words, kr, qty, unit: g|kg|ml|dl|l|pcs, store, date, line,
+  guessed}`; keep those names). `Cook.setReceiptPrices()` hooks each row onto the table row its first known word lands
+  on and scales that row's prices; the newest receipt wins; the cost box marks them 🧾.
   `timing.js` (`Cook.estimate`) works
   out a realistic time from the ingredients and steps (knife work, batches, water boiling, oven heating,
   caramelising…); the page shows the family's own logged times first, else that estimate × a "kitchen

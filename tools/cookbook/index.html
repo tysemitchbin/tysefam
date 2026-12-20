@@ -38,6 +38,9 @@
              A recipe's `cooked` entries can carry the same slot/who when it was made for breakfast or lunch.
              Dinners are what the insights, goals and the plan count; breakfasts and lunches are extra.
      settings → 'targets': { protein, fiber }   our goals per dinner per person (📊 Insights)
+     prices → real prices from grocery receipts, saved by the grocery-receipt Claude skill
+              (claude-skill/grocery-receipt/SKILL.md): { name, words, kr, qty, unit, store, date, line };
+              prices.js uses them before its table of typical prices (🧾 in the cost box)
      A recipe can also have proteinG / fiberG / kcal (per serving) typed in; otherwise nutrition.js estimates them.
      Times: what the recipe says is kept, but what we SHOW is realistic: your own logged times for
      that recipe, or else our estimate (timing.js) adjusted by how your logged cooks compare with it.
@@ -589,7 +592,8 @@ const safeUrl = u => (/^https?:\/\/[^\s"'<>]+$/i.test(String(u || '').trim()) ? 
 // Our estimates are worked out once per version of a recipe (a changed recipe is a new object).
 const remember = fn => { const m = new WeakMap(); return r => { if (!m.has(r)) m.set(r, fn(r)); return m.get(r); }; };
 const estimateOf = remember(r => Cook.estimate(r));
-const priceEstimate = remember(r => Cook.price(r));
+// (Worked out again when new receipt prices arrive: see store.watch('prices') at the bottom.)
+let priceEstimate = remember(r => Cook.price(r));
 // What the whole dish costs: what someone typed in, otherwise our estimate from typical prices.
 const priceOf = r => r.priceNok || (priceEstimate(r) || {}).total || 0;
 // Protein, fibre and calories per serving: what someone typed in, otherwise our estimate (nutrition.js).
@@ -975,12 +979,12 @@ function costBox(r) {
   if (!kr) return '';
   const serves = Cook.servingsNumber(r.servings);
   return `<div class="timebox">
-    <div class="tb-main">💰 About <b>${kr} kr</b> <span class="tb-how">${own ? 'what you said it costs' : 'our estimate from typical prices'}${serves ? ` · ${Math.round(kr / serves)} kr each for ${serves}` : ''}</span></div>
+    <div class="tb-main">💰 About <b>${kr} kr</b> <span class="tb-how">${own ? 'what you said it costs' : est && est.lines.some(x => x.receipt) ? 'our estimate, partly from your receipts' : 'our estimate from typical prices'}${serves ? ` · ${Math.round(kr / serves)} kr each for ${serves}` : ''}</span></div>
     ${own && est ? `<div class="tb-line">we’d have guessed ${est.total} kr</div>` : ''}
     ${est ? `<details><summary>What the price is made of</summary>
       <div class="tb-parts">${est.lines.slice().sort((a, b) => b.kr - a.kr).map(x =>
-        `<span>${esc(x.line)} <b>${x.kr} kr</b>${x.wholePack ? ' <span class="mini">whole pack</span>' : ''}${x.optional ? ' <span class="mini">optional, not counted</span>' : ''}${x.known ? '' : ' <span class="mini">rough guess</span>'}</span>`).join('')}</div>
-      <div class="tb-note">Typical Norwegian supermarket prices. Fresh things you have to buy whole (a pack of mince, a tub of
+        `<span>${esc(x.line)} <b>${x.kr} kr</b>${x.receipt ? ` <span class="mini" title="${esc(x.receipt.name)}">🧾 ${esc([x.receipt.store, /^\d{4}-\d\d-\d\d$/.test(x.receipt.date) && fmtDay(x.receipt.date)].filter(Boolean).join(', ') || 'receipt')}</span>` : ''}${x.wholePack ? ' <span class="mini">whole pack</span>' : ''}${x.optional ? ' <span class="mini">optional, not counted</span>' : ''}${x.known ? '' : ' <span class="mini">rough guess</span>'}</span>`).join('')}</div>
+      <div class="tb-note">🧾 = what you paid, from a receipt you sent to Claude; the rest are typical Norwegian supermarket prices. Fresh things you have to buy whole (a pack of mince, a tub of
         cottage cheese, a pot of herbs) count as whole packs; cupboard things (oil, spices, rice) count only what goes in.
         If you know what it really costs, type it in under ✏️ Edit.</div>
     </details>` : ''}
@@ -2572,6 +2576,13 @@ store.watch('shopExtra', items => { shopExtra = items; if (quiet()) route(); });
 store.watch('settings', items => {
   if (items.targets) targets = Object.assign({ protein: 30, fiber: 10 }, items.targets);
   if (!ed.open && !logDlg.open) route();
+});
+// Real prices from receipts (the grocery-receipt Claude skill saves them). They change every
+// recipe's cost, so the remembered estimates are thrown away and worked out again.
+store.watch('prices', items => {
+  Cook.setReceiptPrices(Object.values(items));
+  priceEstimate = remember(r => Cook.price(r));
+  if (quiet()) route();
 });
 store.watch('recipes', items => {
   recipes = items;
