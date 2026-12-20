@@ -371,7 +371,10 @@
       background:#fffdf7;border:1px solid #e9e2d2;border-radius:14px;padding:6px;
       box-shadow:0 14px 40px rgba(80,90,60,.22);}
     .fam-menu.open .fam-list{display:block;}
-    .fam-list a{display:flex;align-items:center;gap:9px;color:#3c4138;padding:12px 10px;border-radius:10px;}
+    .fam-list{max-height:calc(100vh - 70px);overflow:auto;}
+    .fam-list a{display:flex;align-items:center;gap:9px;color:#3c4138;padding:10px 10px;border-radius:10px;}
+    .fam-group{font-size:.68rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#6f7468;
+      padding:10px 10px 2px;border-top:1px dashed #e9e2d2;margin-top:4px;}
     .fam-list a:hover{background:#eef6ea;}
     .fam-list a.cur{background:#7fa874;color:#fff;}
     .fam-list a.fam-arch{color:#6f7468;font-weight:600;border-top:1px dashed #e9e2d2;border-radius:0 0 10px 10px;margin-top:4px;}
@@ -431,9 +434,13 @@
     // The tool list, leaving out hidden, archived and other people's tools (but always the page you're on).
     const fillList = archivedIds => {
       const tools = (SITE.tools || []).filter(t => t.id === toolId || (!t.hidden && forMe(t) && !archivedIds.includes(t.id)));
+      // Listed under the group headings from site.js (Food, House & family…), like the home page's "All" panel.
+      const link = t => `<a href="${esc(url('tools/' + t.id + '/'))}"${t.id === toolId ? ' class="cur"' : ''}>${esc(t.emoji || '🧩')} ${esc(t.name)}</a>`;
+      const groups = [...(SITE.groups || []), { id: '', name: 'More', emoji: '🧩' }];
+      const inGroup = g => tools.filter(t => g.id ? t.group === g.id : !groups.some(x => x.id && x.id === t.group));
       bar.querySelector('.fam-list').innerHTML = `
         <a href="${esc(url(''))}">🏔️ Home</a>
-        ${tools.map(t => `<a href="${esc(url('tools/' + t.id + '/'))}"${t.id === toolId ? ' class="cur"' : ''}>${esc(t.emoji || '🧩')} ${esc(t.name)}</a>`).join('')}
+        ${groups.map(g => inGroup(g).length ? `<div class="fam-group">${esc(g.emoji)} ${esc(g.name)}</div>${inGroup(g).map(link).join('')}` : '').join('')}
         ${archivedIds.length ? `<a class="fam-arch" href="${esc(url('#archived'))}">📦 Archived tools</a>` : ''}`;
     };
     fillList(archivedNow());

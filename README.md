@@ -8,7 +8,7 @@ Plain HTML/CSS/JS with no build step.
 - 📚 Statsborgerprøven (`tools/statsborger/`), a study tool for the Norwegian citizenship test. The notes and questions live in `tools/statsborger/data.js`.
 
 ```
-index.html                 home page: lists every tool from site.js
+index.html                 home page: today at a glance (meals, groceries, jobs, health, power, cars), a dock and an "All pages" panel
 site.js                    ← site name, Supabase settings, list of tools
 shared/family.css          shared look (colours, cards, buttons, lists…)
 shared/family.js           shared helpers: saving data, sign-in, menu bar
@@ -39,7 +39,7 @@ Everything uses relative links, so the site works at any address (a domain root 
    { id: 'chore-chart', name: 'Chore Chart', emoji: '🧹',
      description: 'Who does what this week.', color: 'peach' },
    ```
-4. Get it onto `main`. A minute or two later it's live on the home page and in every tool's ☰ menu.
+4. Get it onto `main`. A minute or two later it's live in the home page's "All" panel and in every tool's ☰ menu, under its `group`.
 
 Tip: add `hidden: true` while you're still building a tool. It works at its URL but stays off the home page.
 

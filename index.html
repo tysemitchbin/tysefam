@@ -6,8 +6,20 @@
 <title>Family Home</title>
 
 <!-- ════════════════════════════════════════════════════════════════
-     FAMILY HOME PAGE — lists every tool from site.js.
-     You shouldn't need to edit this file to add a tool; see README.
+     FAMILY HOME PAGE: "the fridge door". Today at a glance, then a dock to get around.
+
+       Header       hills, a few Wanderlings creatures, the two shared sticky notes
+       Heads-up     little chips for anything urgent (late jobs, car deadlines, today's events)
+       Tiles        Meal plan · Health (only for people who can see Health) · Groceries ·
+                    Jobs · Electricity · Cars · Coming up. Each tile reads the tool's own data
+                    and links into the right spot of that tool. A tile hides itself when its
+                    tool is archived, or when there's nothing to show.
+       Dock         Home + up to 4 pinned pages + "All", along the bottom.
+       All panel    every page, in the groups from site.js; search, pin, archive, bring back.
+
+     Nothing here asks anyone to sign in by itself: when nobody is signed in on this device,
+     the tiles are replaced by one "Sign in" card. You shouldn't need to edit this file to add
+     a tool: register it in site.js (with a `group`) and it shows up in the All panel.
 ═════════════════════════════════════════════════════════════════ -->
 
 <link rel="icon" type="image/svg+xml" href="icons/favicon.svg">
@@ -18,37 +30,36 @@
 <link rel="stylesheet" href="shared/family.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&display=swap">
 <style>
-/* header scene */
-.scene{position:relative;height:330px;overflow:hidden;background:linear-gradient(#cfeef2 0%,#e7f5ec 60%,#f3f7e6 100%);}
+body{padding-bottom:120px;}   /* room for the dock */
+
+/* ───────── header: hills, title, sticky notes ───────── */
+.scene{position:relative;overflow:hidden;background:linear-gradient(#cfeef2 0%,#e7f5ec 60%,#f3f7e6 100%);}
 .scene svg{position:absolute;inset:0;width:100%;height:100%;}
 .cloud{animation:drift 60s linear infinite;}
 .cloud.b{animation-duration:90s;animation-delay:-30s;}
 @keyframes drift{from{transform:translateX(-120px);}to{transform:translateX(900px);}}
-.title-wrap{position:absolute;left:0;right:0;top:20px;text-align:center;z-index:2;padding:0 16px;}
-.title-wrap h1{margin:0;font-size:2.4rem;font-weight:700;color:#fff;letter-spacing:.5px;
-  text-shadow:0 2px 6px rgba(63,94,68,.35);}
-.title-wrap .sub{margin:2px 0 0;color:#fff;font-weight:700;font-size:.95rem;opacity:.95;
-  text-shadow:0 1px 4px rgba(63,94,68,.4);}
 @media(prefers-reduced-motion:reduce){.cloud{animation:none;}}
+.scene-in{position:relative;z-index:4;max-width:1120px;margin:0 auto;padding:18px 18px 74px;
+  display:flex;gap:16px;align-items:flex-start;}
+.scene h1{margin:0;font-size:2.1rem;color:#fff;letter-spacing:.5px;text-shadow:0 2px 6px rgba(63,94,68,.35);}
+.scene .date{margin:2px 0 0;color:#fff;font-weight:800;text-shadow:0 1px 4px rgba(63,94,68,.4);}
 
-/* Two sticky notes on the fridge, under the title: anyone can write on either one.
+/* Two sticky notes on the fridge: anyone can write on either one.
    Saved in family_items (tool 'home', collection 'notes', ids note1 / note2) and shared live. */
-.notes{position:absolute;left:0;right:0;top:84px;z-index:4;display:flex;justify-content:center;gap:16px;padding:0 14px;}
-.note{position:relative;width:min(44vw,220px);background:#fff3a6;border-radius:2px 2px 12px 2px;padding:16px 12px 6px;
+.notes{margin-left:auto;display:flex;gap:14px;}
+.note{position:relative;width:190px;background:#fff3a6;border-radius:2px 2px 12px 2px;padding:14px 11px 4px;
   box-shadow:0 8px 16px rgba(40,60,40,.2);transform:rotate(-2deg);}
 .note.b{background:#ffd5e2;transform:rotate(2.5deg);}
 .note::before{content:"";position:absolute;top:-8px;left:50%;width:18px;height:18px;margin-left:-9px;border-radius:50%;
   background:radial-gradient(circle at 35% 35%,#9fd0db,#3f8fa3);box-shadow:0 2px 3px rgba(0,0,0,.3);}
 .note.b::before{background:radial-gradient(circle at 35% 35%,#b6dba8,#5d8a5f);}
-.note textarea{display:block;width:100%;height:84px;border:none;background:transparent;resize:none;outline:none;padding:0;
-  font:700 1.3rem/1.1 'Caveat','Comic Sans MS',cursive;color:#4a4636;}
+.note textarea{display:block;width:100%;height:66px;border:none;background:transparent;resize:none;outline:none;padding:0;
+  font:700 1.2rem/1.1 'Caveat','Comic Sans MS',cursive;color:#4a4636;}
 .note textarea::placeholder{color:rgba(74,70,54,.45);}
 .note small{display:block;min-height:1em;text-align:right;font-size:.66rem;font-weight:700;color:rgba(0,0,0,.4);}
-@media(max-width:420px){.note textarea{height:96px;font-size:1.2rem;}}
 
 /* Wanderlings creatures strolling on the hills (drawn by tools/wanderlings/creatures.js) */
-.critter{position:absolute;left:0;z-index:3;cursor:pointer;will-change:transform;
-  -webkit-tap-highlight-color:transparent;}
+.critter{position:absolute;left:0;z-index:3;cursor:pointer;will-change:transform;-webkit-tap-highlight-color:transparent;}
 .critter .flip,.critter .hop{height:100%;}
 .critter .flip{transition:transform .25s;}
 .critter.left .flip{transform:scaleX(-1);}
@@ -63,70 +74,160 @@
 .bubble b{display:block;font-family:'Fredoka',sans-serif;color:var(--forest);font-size:.95rem;}
 @media(prefers-reduced-motion:reduce){.critter .hop,.critter.resting .hop{animation:none;}}
 
-/* "Coming up" from the shared calendar (only shown when signed in and a calendar is added) */
-.soon-card{margin:0 0 18px;}
-.soon-card h3 a{margin-left:auto;font-family:'Nunito',sans-serif;font-size:.85rem;font-weight:800;text-decoration:none;}
-.soon-row{display:flex;gap:12px;align-items:baseline;padding:8px 2px;border-bottom:1px dashed var(--line);}
-.soon-row:last-child{border-bottom:none;}
-.soon-row .when{flex:0 0 132px;font-weight:800;font-size:.85rem;color:var(--meadow-deep);}
-.soon-row .what{flex:1;min-width:0;word-break:break-word;font-weight:700;}
-@media(max-width:520px){.soon-row{flex-direction:column;gap:0;}.soon-row .when{flex:none;}}
+/* ───────── heads-up chips ───────── */
+.wrap{max-width:1120px;padding-top:16px;}
+.heads{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;}
+.heads:empty{display:none;}
+.hchip{display:inline-flex;align-items:center;gap:6px;font-weight:800;font-size:.84rem;padding:7px 12px;border-radius:999px;
+  background:var(--paper);border:1px solid var(--line);box-shadow:var(--shadow);color:var(--ink-soft);text-decoration:none;}
+.hchip.warn{background:#fff4ea;border-color:#f5d6bf;color:#c0713f;}
+.hchip.red{background:#fdf0f0;border-color:#f3cccc;color:#c24d4d;}
 
-/* greeting */
-.hello{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:4px 0 18px;}
-.hello h2{margin:0;color:var(--forest);font-size:1.5rem;}
-.hello p{margin:0;color:var(--ink-soft);font-weight:700;}
+/* ───────── tiles ───────── */
+.rowA{display:grid;grid-template-columns:2fr 1fr;gap:16px;align-items:start;margin-bottom:16px;}
+.rowB{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;align-items:start;}
+.stack{display:grid;gap:16px;align-content:start;}
+/* nothing in the right-hand column (e.g. no Health tile and no calendar)? Meal plan takes the whole row */
+.rowA:not(:has(#side > .tile:not([hidden]))){grid-template-columns:1fr;}
+.tile{margin:0;}
+.tile[hidden]{display:none;}
+.tile h3 .more{margin-left:auto;font-family:'Nunito',sans-serif;font-size:.82rem;font-weight:800;text-decoration:none;color:var(--meadow-deep);}
+.tile h3 .more.soft{color:var(--ink-soft);font-weight:700;}
+.tile .wait{color:var(--ink-soft);font-style:italic;font-size:.9rem;padding:6px 0;}
+.tile .quiet{color:var(--meadow-deep);font-weight:800;font-size:.9rem;}
+.trow{display:flex;align-items:center;gap:10px;padding:8px 2px;border-bottom:1px dashed var(--line);}
+.trow:last-child{border-bottom:none;}
+.trow .t{flex:1;min-width:0;font-weight:700;line-height:1.3;color:var(--ink);text-decoration:none;word-break:break-word;}
+.trow .t small{display:block;font-size:.74rem;color:var(--ink-soft);font-weight:700;}
+.trow.done .t{text-decoration:line-through;color:var(--ink-soft);}
+.trow .check{width:24px;height:24px;margin:0;}
+.due{font-size:.72rem;font-weight:800;padding:3px 8px;border-radius:999px;background:#eef0e8;color:var(--ink-soft);white-space:nowrap;}
+.due.late{background:#fde3e3;color:#c24d4d;}
+.due.soon{background:#fdeede;color:#c0713f;}
+.tile .foot-link{display:block;margin-top:8px;font-weight:800;font-size:.85rem;}
 
-/* tool cards */
-.tools{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;}
-.tool{display:flex;flex-direction:column;gap:10px;background:var(--paper);border:1px solid var(--line);
-  border-radius:var(--r);padding:18px;box-shadow:var(--shadow);color:inherit;text-decoration:none;
-  transition:transform .15s,box-shadow .15s,border-color .15s;}
-.tool:hover,.tool:focus-visible{transform:translateY(-3px);box-shadow:var(--shadow-lg);border-color:var(--c);outline:none;}
-.tool .ico{width:54px;height:54px;border-radius:16px;display:grid;place-items:center;font-size:1.8rem;background:var(--bg);}
-.tool h3{margin:0;color:var(--forest);font-size:1.2rem;}
-.tool p{margin:0;color:var(--ink-soft);font-size:.92rem;line-height:1.4;flex:1;}
-.tool .go{font-weight:800;font-size:.88rem;color:var(--c);}
-.tool.soon{border-style:dashed;box-shadow:none;background:transparent;justify-content:center;align-items:center;
-  text-align:center;min-height:180px;}
-.tool.soon:hover{transform:none;box-shadow:none;border-color:var(--line);}
-/* the 📦 archive button in a card's corner: shows on hover (always, faintly, on phones) */
-.tool-slot{position:relative;display:flex;}
-.tool-slot .tool{flex:1;}
-.arch-btn{position:absolute;top:10px;right:10px;width:34px;height:34px;border-radius:10px;border:1px solid var(--line);
-  background:var(--paper);font-size:1rem;line-height:1;opacity:0;transition:opacity .15s,background .15s;}
-.tool-slot:hover .arch-btn,.arch-btn:focus-visible{opacity:1;}
-.tool-slot:hover .arch-btn{transform:translateY(-3px);}   /* lifts with the card */
-.arch-btn:hover{background:#eef0e8;}
-@media(hover:none){.arch-btn{opacity:.55;}}
+/* meal plan */
+.tonight{display:flex;gap:14px;align-items:center;background:linear-gradient(135deg,#fcf3d2,#fdeede);border-radius:14px;padding:14px;
+  color:inherit;text-decoration:none;}
+.tonight .em{font-size:2.5rem;line-height:1;}
+.tonight .lbl{font-size:.72rem;font-weight:800;color:var(--ink-soft);letter-spacing:.06em;}
+.tonight h4{margin:0;font-family:'Fredoka',sans-serif;font-weight:600;font-size:1.3rem;color:var(--forest);}
+.tonight .facts{font-size:.85rem;font-weight:700;color:var(--ink-soft);}
+.tonight.none{background:#f4f1e8;}
+.week{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:12px;}
+.day{display:block;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px;font-size:.8rem;font-weight:700;
+  min-height:72px;color:var(--ink);text-decoration:none;word-break:break-word;}
+.day b{display:block;font:600 .78rem 'Fredoka',sans-serif;color:var(--meadow-deep);margin-bottom:2px;}
+.day.empty{border-style:dashed;color:var(--ink-soft);background:transparent;}
+.day:hover,.tonight:hover{filter:brightness(.98);}
 
-/* "Archived tools": where archived cards wait until they're brought back */
-.shelf{margin-top:18px;}
-.shelf summary{cursor:pointer;list-style:none;}
-.shelf summary::-webkit-details-marker{display:none;}
-.shelf summary h3{margin:0;}
-.shelf summary h3::after{content:"▸";margin-left:auto;color:var(--ink-soft);transition:transform .15s;}
-.shelf[open] summary h3::after{transform:rotate(90deg);}
-.shelf[open] summary{margin-bottom:12px;}
-.shelf .hint{margin:0 0 6px;}
-.shelf-row{display:flex;align-items:center;gap:10px;padding:8px 2px;border-bottom:1px dashed var(--line);}
-.shelf-row:last-child{border-bottom:none;}
-.shelf-row .ico{font-size:1.4rem;}
-.shelf-row .name{flex:1;min-width:0;font-weight:800;color:var(--forest);text-decoration:none;}
+/* health */
+.health{display:flex;gap:14px;align-items:center;}
+.ring{--p:0;--c:var(--meadow);width:92px;height:92px;border-radius:50%;flex:0 0 auto;display:grid;place-items:center;
+  background:conic-gradient(var(--c) calc(var(--p)*1%),#ebe7dc 0);}
+.ring>div{width:72px;height:72px;border-radius:50%;background:var(--paper);display:grid;place-items:center;text-align:center;line-height:1;}
+.ring b{font:600 1.7rem 'Fredoka',sans-serif;color:var(--forest);}
+.ring small{display:block;font-size:.6rem;font-weight:800;color:var(--ink-soft);margin-top:2px;}
+.hstats{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;flex:1;}
+.stat b{display:block;font:600 1.2rem 'Fredoka',sans-serif;color:var(--forest);}
+.stat span{font-size:.72rem;font-weight:800;color:var(--ink-soft);}
+.tip{margin-top:10px;background:#e3f1df;border-radius:10px;padding:8px 10px;font-weight:700;font-size:.86rem;color:var(--forest);}
+.tip.warn{background:#fdeede;color:#a8602f;}
+.lastwork{margin-top:8px;font-size:.82rem;font-weight:700;color:var(--ink-soft);}
 
-.c-meadow {--c:var(--meadow-deep); --bg:#e3f1df;}
-.c-sky    {--c:#5aa3b5;            --bg:#e2f1f4;}
-.c-peach  {--c:var(--peach-deep);  --bg:#fdeede;}
-.c-blossom{--c:var(--blossom-deep);--bg:#fbe4ec;}
-.c-sun    {--c:var(--sun-deep);    --bg:#fcf3d2;}
+/* groceries */
+.addline{display:flex;gap:6px;margin-top:8px;}
+.addline input{flex:1;min-width:0;border:2px solid var(--line);border-radius:10px;padding:8px 10px;background:#fff;outline:none;}
+.addline input:focus{border-color:var(--meadow);}
+.addline button{border:none;border-radius:10px;background:var(--meadow);color:#fff;font-weight:800;padding:0 14px;font-size:1.1rem;}
+button.trow{width:100%;background:none;border:none;border-bottom:1px dashed var(--line);text-align:left;font:inherit;color:inherit;cursor:pointer;}
+
+/* electricity */
+.ebig{display:flex;gap:16px;align-items:flex-end;}
+.bars{display:flex;align-items:flex-end;gap:5px;height:48px;flex:1;}
+.bars i{flex:1;background:var(--sun);border-radius:4px 4px 2px 2px;min-height:3px;}
+.bars i:last-child{background:var(--sun-deep);}
+.enote{margin:10px 0 0;font-size:.86rem;font-weight:700;}
+
+/* sign-in card */
+.signin{text-align:center;padding:28px 18px;}
+.signin p{color:var(--ink-soft);margin:6px 0 14px;}
+
+/* ───────── the dock ───────── */
+.dock{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:50;display:flex;gap:4px;
+  background:rgba(63,94,68,.97);border-radius:22px;padding:7px;box-shadow:0 14px 40px rgba(40,60,40,.35);}
+.dock a,.dock button{display:flex;flex-direction:column;align-items:center;gap:3px;color:#fff;font-weight:800;font-size:.7rem;
+  padding:7px 10px;border-radius:15px;min-width:72px;background:none;border:none;text-decoration:none;font-family:inherit;}
+.dock span{font-size:1.45rem;line-height:1;}
+.dock .cur{background:rgba(255,255,255,.18);}
+.dock a:hover,.dock button:hover{background:rgba(255,255,255,.12);}
+.dock .lbl{max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+/* ───────── the "All pages" panel ───────── */
+.sheet-bg{position:fixed;inset:0;background:rgba(40,50,35,.38);z-index:60;opacity:0;pointer-events:none;transition:opacity .2s;}
+.sheet{position:fixed;left:50%;bottom:0;width:min(760px,100%);max-height:82vh;overflow:auto;z-index:61;
+  background:var(--paper);border-radius:24px 24px 0 0;padding:10px 18px 34px;box-shadow:0 -10px 40px rgba(40,60,40,.25);
+  transform:translate(-50%,105%);transition:transform .25s ease;}
+body.all-open .sheet{transform:translate(-50%,0);}
+body.all-open .sheet-bg{opacity:1;pointer-events:auto;}
+body.all-open{overflow:hidden;}
+@media(prefers-reduced-motion:reduce){.sheet,.sheet-bg{transition:none;}}
+.grab{width:44px;height:5px;border-radius:9px;background:#ddd5c4;margin:2px auto 12px;}
+.sheet-top{display:flex;gap:8px;align-items:center;}
+.sheet-top input{flex:1;min-width:0;border:2px solid var(--line);border-radius:14px;padding:11px 12px;background:#fff;outline:none;font-weight:700;}
+.sheet-top input:focus{border-color:var(--meadow);}
+.sheet h4{font:800 .72rem 'Nunito',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft);margin:16px 0 8px;}
+.apps{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:12px 8px;}
+.app{position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;font-weight:800;font-size:.76rem;
+  color:var(--ink);text-decoration:none;padding:4px 2px;border-radius:14px;}
+.app:hover{background:#f4f1e8;}
+.app i{font-style:normal;width:58px;height:58px;border-radius:18px;display:grid;place-items:center;font-size:1.7rem;background:var(--bg,#e3f1df);}
+.app .pinned{position:absolute;top:0;right:14px;font-size:.8rem;}
+.app-edit{display:none;gap:4px;}
+.sheet.editing .app-edit{display:flex;}
+.sheet.editing .app .pinned{display:none;}
+.app-edit button{border:1px solid var(--line);background:#fff;border-radius:9px;padding:3px 7px;font-size:.8rem;}
+.app-edit button.on{background:var(--meadow);border-color:var(--meadow);}
+.sheet .hint{margin:14px 0 0;font-size:.84rem;}
+.sheet .shelf-row{display:flex;align-items:center;gap:10px;padding:8px 2px;border-bottom:1px dashed var(--line);}
+.sheet .shelf-row:last-child{border-bottom:none;}
+.sheet .shelf-row .name{flex:1;font-weight:800;color:var(--forest);text-decoration:none;}
+
+.c-meadow {--bg:#e3f1df;}
+.c-sky    {--bg:#e2f1f4;}
+.c-peach  {--bg:#fdeede;}
+.c-blossom{--bg:#fbe4ec;}
+.c-sun    {--bg:#fcf3d2;}
+
+/* ───────── smaller screens ───────── */
+@media(max-width:900px){
+  .rowA{grid-template-columns:1fr;}
+  .rowB{grid-template-columns:1fr 1fr;}
+  .rowB > .stack:last-child{grid-column:1 / -1;grid-template-columns:1fr 1fr;}
+}
+@media(max-width:640px){
+  .scene-in{flex-direction:column;gap:12px;padding:16px 14px 64px;}
+  .scene h1{font-size:1.8rem;}
+  .notes{margin:0;width:100%;justify-content:center;}
+  .note{width:46%;}
+  .rowB,.rowB .stack{grid-template-columns:1fr;}
+  .week{grid-template-columns:repeat(3,1fr);}
+  .tonight .em{font-size:2rem;}
+  .tonight h4{font-size:1.15rem;}
+  .dock{left:0;right:0;bottom:0;transform:none;border-radius:20px 20px 0 0;justify-content:space-around;
+    padding:7px 4px calc(10px + env(safe-area-inset-bottom));}
+  .dock a,.dock button{min-width:0;flex:1;padding:6px 2px;}
+  .dock .lbl{max-width:64px;}
+  .sheet{max-height:86vh;}
+}
 </style>
 </head>
 <body>
 
 <header class="scene">
   <svg viewBox="0 0 900 230" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-    <circle cx="730" cy="70" r="36" fill="#f7d877"/>
-    <circle cx="730" cy="70" r="50" fill="#f7d877" opacity="0.25"/>
+    <circle cx="760" cy="62" r="32" fill="#f7d877"/>
+    <circle cx="760" cy="62" r="46" fill="#f7d877" opacity="0.25"/>
     <path d="M0 172 L150 92 L260 162 L380 82 L520 167 L650 102 L780 162 L900 112 L900 230 L0 230 Z" fill="#9ec7c9"/>
     <path d="M150 92 L178 113 L165 115 L150 106 L135 116 L122 113 Z" fill="#fff" opacity=".9"/>
     <path d="M380 82 L408 104 L394 105 L380 95 L366 106 L352 103 Z" fill="#fff" opacity=".9"/>
@@ -144,102 +245,600 @@
       <ellipse cx="430" cy="74" rx="30" ry="12"/><ellipse cx="458" cy="68" rx="22" ry="11"/>
     </g>
   </svg>
-  <div class="title-wrap">
-    <h1 id="siteName">🏔️ Family</h1>
-  </div>
-  <div class="notes">
-    <div class="note a"><textarea id="note1" maxlength="200" placeholder="Leave a note…" aria-label="Sticky note 1"></textarea><small id="note1by"></small></div>
-    <div class="note b"><textarea id="note2" maxlength="200" placeholder="Leave a note…" aria-label="Sticky note 2"></textarea><small id="note2by"></small></div>
+  <div class="scene-in">
+    <div>
+      <h1 id="siteName">Family</h1>
+      <p class="date" id="today"></p>
+    </div>
+    <div class="notes">
+      <div class="note a"><textarea id="note1" maxlength="200" placeholder="Leave a note…" aria-label="Sticky note 1"></textarea><small id="note1by"></small></div>
+      <div class="note b"><textarea id="note2" maxlength="200" placeholder="Leave a note…" aria-label="Sticky note 2"></textarea><small id="note2by"></small></div>
+    </div>
   </div>
 </header>
 
 <main class="wrap">
-  <div class="hello">
-    <h2 id="greeting">Welcome home 🌿</h2>
-    <p id="today"></p>
+  <div class="heads" id="heads"></div>
+  <div id="signin"></div>
+
+  <div id="board">
+    <div class="rowA">
+      <section class="card tile" id="tMeals" hidden>
+        <h3>🍽️ Meal plan <a class="more" href="tools/cookbook/#plan">Plan week →</a></h3>
+        <div class="body"><div class="wait">Looking at the plan…</div></div>
+      </section>
+      <div class="stack" id="side">
+        <section class="card tile" id="tHealth" hidden>
+          <h3>🫀 Today <a class="more soft" href="tools/health/" id="hSynced"></a></h3>
+          <div class="body"><div class="wait">Reading your watch…</div></div>
+        </section>
+      </div>
+    </div>
+    <div class="rowB">
+      <section class="card tile" id="tShop" hidden>
+        <h3>🛒 Groceries <a class="more" href="tools/cookbook/#shop" id="shopCount"></a></h3>
+        <div class="body"><div class="wait">Making the list…</div></div>
+      </section>
+      <div class="stack">
+        <section class="card tile" id="tJobs" hidden>
+          <h3>🛠️ Jobs coming up <a class="more" href="tools/projects/">All projects →</a></h3>
+          <div class="body"><div class="wait">Checking the jobs…</div></div>
+        </section>
+        <section class="card tile" id="tSoon" hidden>
+          <h3>📅 Coming up <a class="more" href="tools/calendar/">Calendar →</a></h3>
+          <div class="body"></div>
+        </section>
+      </div>
+      <div class="stack">
+        <section class="card tile" id="tEnergy" hidden>
+          <h3>⚡ Electricity <a class="more" href="tools/energy/">Energy →</a></h3>
+          <div class="body"><div class="wait">Asking Tibber…</div></div>
+        </section>
+        <section class="card tile" id="tCars" hidden>
+          <h3>🚗 Cars <a class="more" href="tools/cars/">Cars →</a></h3>
+          <div class="body"></div>
+        </section>
+      </div>
+    </div>
   </div>
-  <div id="comingUp"></div>
-  <div class="tools" id="tools"></div>
-  <div id="archived"></div>
   <div class="foot">Made with <span class="heart">♥</span> for the family</div>
 </main>
 
+<!-- The dock along the bottom, and the "All pages" panel it opens -->
+<nav class="dock" id="dock" aria-label="Pages"></nav>
+<div class="sheet-bg" id="sheetBg"></div>
+<div class="sheet" id="sheet" role="dialog" aria-label="All pages">
+  <div class="grab"></div>
+  <div class="sheet-top">
+    <input id="find" type="search" placeholder="🔍 Jump to a page…" autocomplete="off" aria-label="Find a page">
+    <button class="btn ghost sm" type="button" id="editBtn">✏️ Arrange</button>
+  </div>
+  <div id="apps"></div>
+</div>
+
 <script src="site.js"></script>
 <script src="shared/family.js"></script>
+<!-- The Cookbook's own helpers, so tonight's dinner and the shopping list are worked out exactly like on its pages -->
+<script src="tools/cookbook/guess.js"></script>
+<script src="tools/cookbook/timing.js"></script>
+<script src="tools/cookbook/prices.js"></script>
+<script src="tools/cookbook/nutrition.js"></script>
+<script src="tools/cookbook/shopping.js"></script>
 <script>
 const { site, esc } = Family;
+const $ = s => document.querySelector(s);
 document.title = site.name;
-document.getElementById('siteName').textContent = '🏔️ ' + site.name + ' 🌸';
+$('#siteName').textContent = site.name;
 
-const h = new Date().getHours();
-const part = h < 5 ? 'Late night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : h < 22 ? 'Good evening' : 'Late night';
-const people = site.people || [];
-document.getElementById('greeting').textContent = people.length ? `${part}, ${people.join(' & ')} 🌿` : `${part} 🌿`;
-document.getElementById('today').textContent =
-  new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+/* ───────── dates ───────── */
+const pad = n => String(n).padStart(2, '0');
+const dayKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const keyDate = k => new Date(k + 'T12:00:00');
+const addDays = (k, n) => { const d = keyDate(k); d.setDate(d.getDate() + n); return dayKey(d); };
+const TODAY = dayKey(new Date());
+const daysTo = k => Math.round((keyDate(k) - keyDate(TODAY)) / 86400000);
+const weekday = k => keyDate(k).toLocaleDateString('en-GB', { weekday: 'short' });
+const shortDate = k => keyDate(k).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+// "Today", "Tomorrow", "Yesterday", "Wed" (this week) or "14 Jan"
+const whenWord = k => { const d = daysTo(k); return d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : d === -1 ? 'Yesterday' : d > 1 && d < 7 ? weekday(k) : shortDate(k); };
 
-/* ───────── the tool cards ─────────
-   Each person can archive tools they don't need: the 📦 button on a card tucks it into the
-   "Archived tools" box under the grid, and "Bring back" puts it back. Saved per person
-   (see Family.archived in shared/family.js), so it's the same on all their devices. */
-const COLORS = ['meadow', 'sky', 'peach', 'blossom', 'sun'];
-const grid = document.getElementById('tools');
-const shelf = document.getElementById('archived');
-let archivedIds = Family.archivedNow();     // this device's copy first, so nothing flickers
+function greet() {
+  const h = new Date().getHours();
+  const part = h < 5 ? 'Late night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : h < 22 ? 'Good evening' : 'Late night';
+  $('#today').textContent = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) + ' · ' + part + ', ' + Family.me();
+}
+greet();
 
-function drawTools() {
-  // (Checked here rather than with Family.forMe, so a browser still holding an older family.js
-  // in its cache can't blank the page.)
-  const visible = site.tools.filter(t => !t.hidden && (!t.only || t.only.includes(Family.me())));
-  const out = visible.filter(t => archivedIds.includes(t.id));
-  grid.innerHTML = visible.map((t, i) => {
-    if (archivedIds.includes(t.id)) return '';
-    const c = COLORS.includes(t.color) ? t.color : COLORS[i % COLORS.length];
-    return `<div class="tool-slot">
-      <a class="tool c-${c}" href="tools/${encodeURIComponent(t.id)}/">
-        <div class="ico">${esc(t.emoji || '🧩')}</div>
-        <h3>${esc(t.name)}</h3>
-        <p>${esc(t.description || '')}</p>
-        <span class="go">Open →</span>
-      </a>
-      <button class="arch-btn" type="button" data-archive="${esc(t.id)}"
-        title="Archive: hide it from the home page" aria-label="Archive ${esc(t.name)}">📦</button>
-    </div>`;
-  }).join('') + `<div class="tool soon"><div class="ico" style="background:#eef0e8">🌱</div>
-      <p style="flex:0">More tools on the way…</p></div>`;
+/* Is a tool switched on for this person (not hidden, not someone else's, not archived)? Tiles for
+   tools you've archived stay away too. */
+let archivedIds = Family.archivedNow();
+const toolOn = id => { const t = site.tools.find(x => x.id === id); return !!t && !t.hidden && Family.forMe(t) && !archivedIds.includes(id); };
 
-  // The archive shelf: only there when something's on it.
-  const wasOpen = shelf.querySelector('details') ? shelf.querySelector('details').open : location.hash === '#archived';
-  shelf.innerHTML = !out.length ? '' : `<details class="card shelf"${wasOpen ? ' open' : ''}>
-      <summary><h3>📦 Archived tools <span class="tag">${out.length}</span></h3></summary>
-      <p class="hint">Hidden from your home page and the ☰ menu. Nothing in them is deleted.</p>
-      ${out.map(t => `<div class="shelf-row">
-        <span class="ico">${esc(t.emoji || '🧩')}</span>
-        <a class="name" href="tools/${encodeURIComponent(t.id)}/">${esc(t.name)}</a>
-        <button class="btn sm ghost" type="button" data-restore="${esc(t.id)}">Bring back</button>
-      </div>`).join('')}
-    </details>`;
+/* ───────── heads-up chips: anything urgent, from every tile ─────────
+   Each tile hands in its own list (heads.set('jobs', [...])); they're drawn in this order. */
+const headsByTile = {};
+const HEAD_ORDER = ['jobs', 'cars', 'meals', 'cal'];
+function setHeads(tile, list) {
+  headsByTile[tile] = list;
+  $('#heads').innerHTML = HEAD_ORDER.flatMap(t => headsByTile[t] || [])
+    .map(c => `<a class="hchip ${c.kind || ''}" href="${esc(c.href)}">${esc(c.text)}</a>`).join('');
+}
+const show = (id, on = true) => { $(id).hidden = !on; };
+
+/* ════════════════════════════════════════════════════════════════
+   TILES. Only when someone is already signed in on this device; otherwise one "Sign in" card.
+═════════════════════════════════════════════════════════════════ */
+(async function tiles() {
+  const configured = site.supabase && site.supabase.url;
+  const sb = configured ? await Family.peek().catch(() => null) : null;
+  if (!sb) {
+    $('#board').hidden = true;
+    if (configured) {
+      $('#signin').innerHTML = `<div class="card signin"><span style="font-size:2.2rem">🏔️</span>
+        <h3 style="justify-content:center;margin:6px 0 0">Today at a glance</h3>
+        <p>Sign in to see tonight's dinner, the shopping list, jobs coming up and more.</p>
+        <button class="btn" type="button" id="signinBtn">Sign in</button></div>`;
+      $('#signinBtn').onclick = async () => { await Family.client(); location.reload(); };
+    }
+    return;
+  }
+  greet();                                     // now we know for sure who's signed in
+  // No Health tile for you? Then "Coming up" sits next to the meal plan instead.
+  if (!toolOn('health')) $('#side').appendChild($('#tSoon'));
+  archivedIds = await Family.archived();
+  drawDock();
+  // Each tile on its own, so a slow or broken one never holds up the others.
+  const run = (name, fn) => fn(sb).catch(e => console.warn(`Home: the ${name} tile failed`, e));
+  if (toolOn('cookbook')) run('cookbook', cookbookTiles);
+  if (toolOn('health')) run('health', healthTile);
+  if (toolOn('projects')) run('projects', jobsTile);
+  if (toolOn('energy')) run('energy', energyTile);
+  if (toolOn('cars')) run('cars', carsTile);
+  if (toolOn('calendar')) run('calendar', calendarTile);
+})();
+
+/* ───────── 🍽️ Meal plan + 🛒 Groceries (Cookbook) ─────────
+   Plan: collection `plan` { date, kind: recipe|leftovers|quick|out, recipeId?, name?, emoji? }.
+   Shopping list: worked out from the next 7 days of planned dinners (exactly like the Cookbook's
+   #shop page), ticks in `shop` (id from the item's key), our own extras in `shopExtra`. */
+async function cookbookTiles() {
+  const store = Family.store('cookbook');
+  let recipes = {}, plans = {}, ticks = {}, extras = {};
+  const redraw = () => { drawMeals(recipes, plans); drawShop(store, recipes, plans, ticks, extras); };
+  store.watch('recipes', v => { recipes = v; redraw(); });
+  store.watch('plan', v => { plans = v; redraw(); });
+  store.watch('shop', v => { ticks = v; redraw(); });
+  store.watch('shopExtra', v => { extras = v; redraw(); });
+  show('#tMeals'); show('#tShop');
 }
 
-async function saveArchived(ids) {
-  archivedIds = ids;
-  drawTools();
-  archivedIds = await Family.setArchived(ids);
+const KIND_EMOJI = { leftovers: '🥡', quick: '⚡', out: '🍔' };
+// The emoji the Cookbook uses for a recipe: its main protein, or its kind of meal.
+function recipeEmoji(r) {
+  const p = r && r.protein && !['none', 'veg'].includes(r.protein) ? Cook.find('protein', r.protein) : null;
+  return (p && p.emoji) || (r && Cook.find('meal', r.meal) || {}).emoji || '🍽️';
 }
-grid.addEventListener('click', e => {
-  const b = e.target.closest('[data-archive]');
-  if (b) saveArchived([...archivedIds, b.dataset.archive]);
-});
-shelf.addEventListener('click', e => {
-  const b = e.target.closest('[data-restore]');
-  if (b) saveArchived(archivedIds.filter(id => id !== b.dataset.restore));
+function planInfo(p, recipes) {
+  const r = p.recipeId ? recipes[p.recipeId] : null;
+  if (p.kind === 'recipe' && r) return { name: r.title, emoji: recipeEmoji(r), href: 'tools/cookbook/#r=' + encodeURIComponent(p.recipeId), r };
+  if (p.kind === 'leftovers') return { name: r ? 'Leftover ' + r.title : 'Leftovers', emoji: '🥡', href: r ? 'tools/cookbook/#r=' + encodeURIComponent(p.recipeId) : 'tools/cookbook/#plan' };
+  return { name: p.name || 'Dinner', emoji: p.emoji || KIND_EMOJI[p.kind] || '🍽️', href: 'tools/cookbook/#plan' };
+}
+// A recipe's time: what the family actually logged when they cooked it, else the Cookbook's estimate.
+function recipeMinutes(r) {
+  const logged = (r.cooked || []).map(c => c.min).filter(m => m > 0);
+  if (logged.length) return Math.round(logged.reduce((a, b) => a + b, 0) / logged.length);
+  try { const e = Cook.estimate(r); if (e && e.total) return e.total; } catch (e) { /* fine */ }
+  return r.totalMin || ((r.prepMin || 0) + (r.cookMin || 0)) || null;
+}
+function recipeFacts(r) {
+  const out = [];
+  const min = recipeMinutes(r);
+  if (min) out.push(`⏱ ${min < 90 ? min + ' min' : Math.round(min / 6) / 10 + ' h'}`);
+  let n = null;
+  try { n = Cook.nutrition(r); } catch (e) { /* fine */ }
+  const protein = r.proteinG ?? (n && n.perServing && n.perServing.protein);
+  const fiber = r.fiberG ?? (n && n.perServing && n.perServing.fiber);
+  if (protein) out.push(`💪 ${Math.round(protein)} g protein`);
+  if (fiber) out.push(`🌾 ${Math.round(fiber)} g fibre`);
+  let kr = r.priceNok;
+  if (kr == null) { try { kr = Cook.price(r).total; } catch (e) { kr = null; } }
+  if (kr) out.push(`~${Math.round(kr / 10) * 10} kr`);
+  return out.join(' · ');
+}
+
+function drawMeals(recipes, plans) {
+  const byDay = {};
+  Object.values(plans).forEach(p => { if (p.date >= TODAY) (byDay[p.date] = byDay[p.date] || []).push(p); });
+  const tonight = (byDay[TODAY] || [])[0];
+  let html;
+  if (tonight) {
+    const i = planInfo(tonight, recipes);
+    html = `<a class="tonight" href="${esc(i.href)}"><span class="em">${esc(i.emoji)}</span>
+      <div><div class="lbl">TONIGHT</div><h4>${esc(i.name)}</h4>${i.r ? `<div class="facts">${esc(recipeFacts(i.r))}</div>` : ''}</div></a>`;
+  } else {
+    html = `<a class="tonight none" href="tools/cookbook/#plan"><span class="em">🤔</span>
+      <div><div class="lbl">TONIGHT</div><h4>Nothing planned yet</h4><div class="facts">Tap to pick a dinner</div></div></a>`;
+  }
+  html += '<div class="week">' + [1, 2, 3, 4, 5, 6].map(n => {
+    const k = addDays(TODAY, n), p = (byDay[k] || [])[0];
+    const label = n === 1 ? 'Tomorrow' : weekday(k);
+    if (!p) return `<a class="day empty" href="tools/cookbook/#plan"><b>${esc(label)}</b>+ add dinner</a>`;
+    const i = planInfo(p, recipes);
+    return `<a class="day" href="${esc(i.href)}"><b>${esc(label)}</b>${esc(i.emoji)} ${esc(i.name)}</a>`;
+  }).join('') + '</div>';
+  $('#tMeals .body').innerHTML = html;
+  // Heads-up after 14:00 if tonight is still open (but only once the family uses the plan at all).
+  setHeads('meals', !tonight && Object.keys(plans).length && new Date().getHours() >= 14
+    ? [{ text: '🤔 No dinner planned tonight', href: 'tools/cookbook/#plan', kind: 'warn' }] : []);
+}
+
+// The same id the Cookbook gives a ticked shopping item.
+const shopId = key => 'i_' + key.toLowerCase().replace(/[^a-z0-9æøåäöü]+/g, '-').slice(0, 80);
+const SHOP_SHOW = 6;   // how many unticked things to list on the tile
+function drawShop(store, recipes, plans, ticks, extras) {
+  // The next 7 days of planned dinners → the shopping list, without "Probably at home".
+  const to = addDays(TODAY, 6);
+  const items = [];
+  Object.values(plans).filter(p => p.date >= TODAY && p.date <= to).sort((a, b) => a.date.localeCompare(b.date)).forEach(p => {
+    if (p.kind === 'recipe' && recipes[p.recipeId]) items.push({ recipe: recipes[p.recipeId], factor: 1 });
+    else if (p.kind === 'quick') items.push({ name: p.name, emoji: p.emoji });
+  });
+  const aisles = Cook.shoppingList(items).filter(a => a.id !== 'pantry');
+  // Our own extras first (milk, nappies…), then the list in shop order.
+  const rows = [
+    ...Object.entries(extras).sort((a, b) => (a[1].ts || 0) - (b[1].ts || 0))
+      .map(([id, x]) => ({ extra: id, text: x.text, done: !!x.checked })),
+    ...aisles.flatMap(a => a.items.map(it => ({ key: it.key, text: (it.amount ? it.amount + ' ' : '') + it.name, done: !!ticks[shopId(it.key)] }))),
+  ];
+  const left = rows.filter(r => !r.done);
+  $('#shopCount').textContent = rows.length ? `${left.length} left →` : 'List →';
+  const row = r => `<button type="button" class="trow${r.done ? ' done' : ''}" ${r.extra ? `data-extra="${esc(r.extra)}"` : `data-key="${esc(r.key)}"`}>
+      <span class="check${r.done ? ' done' : ''}"></span><span class="t">${esc(r.text)}</span></button>`;
+  $('#tShop .body').innerHTML = `
+    ${!rows.length ? '<div class="wait">Nothing on the list. Plan some dinners or add something below.</div>' : ''}
+    ${left.slice(0, SHOP_SHOW).map(row).join('')}
+    ${left.length > SHOP_SHOW ? `<a class="foot-link" href="tools/cookbook/#shop">+ ${left.length - SHOP_SHOW} more on the full list →</a>` : ''}
+    ${rows.length && !left.length ? '<div class="quiet">✓ Everything’s in the trolley</div>' : ''}
+    <form class="addline" id="shopAdd"><input maxlength="80" placeholder="Add something (milk, nappies…)" aria-label="Add to the shopping list"><button aria-label="Add">+</button></form>`;
+  $('#tShop .body').querySelectorAll('[data-key]').forEach(b => b.onclick = () => {
+    const id = shopId(b.dataset.key);
+    if (ticks[id]) store.remove('shop', id); else store.set('shop', id, { checked: true, by: Family.me(), ts: Date.now() });
+  });
+  $('#tShop .body').querySelectorAll('[data-extra]').forEach(b => b.onclick = () =>
+    store.update('shopExtra', b.dataset.extra, { checked: !extras[b.dataset.extra].checked }));
+  $('#shopAdd').onsubmit = e => {
+    e.preventDefault();
+    const input = e.target.querySelector('input'), text = input.value.trim();
+    if (text) store.add('shopExtra', { text, checked: false });
+    input.value = '';
+  };
+}
+
+/* ───────── 🫀 Today (Health, Garmin) ─────────
+   Just the last few days, from the health_today() database function (supabase/health.sql),
+   which only ever returns your own data. */
+const LEVEL_TIP = {
+  PRIME: ['Primed: a great day for a hard session.', ''],
+  HIGH: ['Ready for a solid workout.', ''],
+  MODERATE: ['Moderate day: an easy TRX session or a long walk.', ''],
+  LOW: ['Take it easy: a walk or some mobility.', 'warn'],
+  POOR: ['Rest day: recovery comes first.', 'warn'],
+};
+const human = code => { const t = String(code || '').replace(/_\d+$/, '').toLowerCase().replace(/_/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1); };
+const isNum = v => typeof v === 'number' && isFinite(v);
+
+async function healthTile(sb) {
+  show('#tHealth');
+  const { data: h, error } = await sb.rpc('health_today', { days: 8 });
+  if (error) throw error;
+  if (!h || !h.days) { $('#tHealth .body').innerHTML = '<div class="wait">No watch data yet. It appears after the Garmin sync runs.</div>'; return; }
+  const days = Object.keys(h.days).sort().reverse();
+  const hasData = d => d && [d.resting_hr, d.hrv_overnight_ms, d.sleep_hours, d.training_readiness].some(isNum);
+  const day = days.find(k => hasData(h.days[k]));
+  if (!day) { $('#tHealth .body').innerHTML = '<div class="wait">No numbers from the watch this week.</div>'; return; }
+  const w = h.days[day];
+  $('#tHealth h3').firstChild.textContent = day === TODAY ? '🫀 Today ' : `🫀 ${whenWord(day)} `;
+  if (h.last_synced) {
+    const s = new Date(h.last_synced);
+    $('#hSynced').textContent = 'synced ' + (dayKey(s) === TODAY ? s.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : whenWord(dayKey(s)).toLowerCase());
+  }
+  const hm = hrs => `${Math.floor(hrs)}h ${pad(Math.round((hrs % 1) * 60))}m`;
+  const stat = (v, label) => `<div class="stat"><b>${esc(v)}</b><span>${esc(label)}</span></div>`;
+  const stats = [
+    isNum(w.sleep_hours) && stat(hm(w.sleep_hours), 'Sleep' + (isNum(w.sleep_score) ? ' · ' + w.sleep_score : '')),
+    isNum(w.hrv_overnight_ms) && stat(w.hrv_overnight_ms + ' ms', 'HRV' + (w.hrv_status ? ' · ' + human(w.hrv_status).toLowerCase() : '')),
+    isNum(w.resting_hr) && stat(w.resting_hr, 'Resting HR'),
+    isNum(w.body_battery_wake) && stat(w.body_battery_wake, 'Body battery'),
+  ].filter(Boolean);
+  const ready = w.training_readiness;
+  const ringColor = ready >= 75 ? 'var(--meadow)' : ready >= 50 ? 'var(--sun-deep)' : 'var(--peach-deep)';
+  const [tip, tipKind] = LEVEL_TIP[w.training_readiness_level] || ['', ''];
+  const act = (h.activities || [])[0];
+  const actDay = act && act.start_local ? act.start_local.slice(0, 10) : '';
+  $('#tHealth .body').innerHTML = `
+    <div class="health">
+      ${isNum(ready) ? `<div class="ring" style="--p:${ready};--c:${ringColor}"><div><div><b>${ready}</b><small>READY</small></div></div></div>` : ''}
+      <div class="hstats">${stats.join('')}</div>
+    </div>
+    ${tip ? `<div class="tip ${tipKind}">${esc(tip)}${w.readiness_feedback ? `<br><small>${esc(human(w.readiness_feedback))}</small>` : ''}</div>` : ''}
+    ${act ? `<div class="lastwork">Last workout: ${esc(act.name || human(act.type))}${isNum(act.duration_min) ? ' · ' + Math.round(act.duration_min) + ' min' : ''} · ${esc(whenWord(actDay).toLowerCase())}</div>` : ''}`;
+}
+
+/* ───────── 🛠️ Jobs coming up (Projects) ─────────
+   Collection `projects` { title, who, prio, status: todo|doing|done, due, doneAt, later, steps }.
+   Shown: late ones, then anything due in the next 14 days, then ones being worked on,
+   then high-priority ones with no date. Tick one to mark it done. */
+async function jobsTile() {
+  const store = Family.store('projects');
+  show('#tJobs');
+  store.watch('projects', all => {
+    const open = Object.entries(all).filter(([, p]) => p.status !== 'done' && p.title);
+    const rank = ([, p]) => p.due && daysTo(p.due) <= 14 ? 0 : p.status === 'doing' ? 1 : p.prio === 'high' && !p.due && !p.later ? 2 : 9;
+    const list = open.filter(x => rank(x) < 9)
+      .sort((a, b) => rank(a) - rank(b) || (a[1].due || '').localeCompare(b[1].due || ''))
+      .slice(0, 5);
+    const badge = p => {
+      if (!p.due) return p.status === 'doing' ? '<span class="due">doing</span>' : '<span class="due">⬆ high</span>';
+      const d = daysTo(p.due);
+      if (d < 0) return `<span class="due late">${-d} day${d === -1 ? '' : 's'} late</span>`;
+      return `<span class="due${d <= 3 ? ' soon' : ''}">${esc(d <= 6 ? whenWord(p.due) : 'by ' + shortDate(p.due))}</span>`;
+    };
+    $('#tJobs .body').innerHTML = list.length ? list.map(([id, p]) => `
+      <div class="trow"><button type="button" class="check" data-done="${esc(id)}" aria-label="Mark “${esc(p.title)}” done" title="Done"></button>
+        <a class="t" href="tools/projects/#id=${encodeURIComponent(id)}">${esc(p.title)}${p.who ? `<small>${esc(p.who)}</small>` : ''}</a>${badge(p)}</div>`).join('')
+      : '<div class="quiet">✓ Nothing due in the next two weeks</div>';
+    $('#tJobs .body').querySelectorAll('[data-done]').forEach(b => b.onclick = () => {
+      const p = all[b.dataset.done];
+      const left = (p.steps || []).filter(s => !s.done).length;
+      if (left && !confirm(`${left} step${left > 1 ? 's are' : ' is'} not ticked yet. Mark “${p.title}” as done anyway?`)) return;
+      store.update('projects', b.dataset.done, { status: 'done', doneAt: TODAY });
+    });
+    const late = open.filter(([, p]) => p.due && daysTo(p.due) < 0).length;
+    setHeads('jobs', late ? [{ text: `🛠️ ${late} job${late > 1 ? 's' : ''} overdue`, href: 'tools/projects/', kind: 'red' }] : []);
+  });
+}
+
+/* ───────── ⚡ Electricity (Energy, from Tibber) ─────────
+   The `energy` edge function's `homes` route, the same one the Energy page uses. Houses ticked
+   "Tenant" on the Energy page are left out (that's the tenant's use, not ours). Tibber is slow,
+   so the last summary is kept on this device and only refreshed every 20 minutes. */
+const LEVEL_WORD = { VERY_CHEAP: 'very cheap', CHEAP: 'cheap', NORMAL: 'normal', EXPENSIVE: 'expensive', VERY_EXPENSIVE: 'very expensive' };
+async function energyTile(sb) {
+  let cache = null;
+  try { cache = JSON.parse(localStorage.getItem('home_energy')); } catch (e) { /* fine */ }
+  if (cache) drawEnergy(cache);
+  if (cache && Date.now() - cache.ts < 20 * 60e3) return;
+  const [data, tenants] = await Promise.all([
+    Family.call('energy', 'homes', null, sb),
+    sb.from('family_items').select('data').eq('tool', 'energy').eq('collection', 'houses'),
+  ]);
+  const tenantEans = (tenants.data || []).map(r => r.data).filter(x => x && x.tenant).map(x => x.ean);
+  const houses = (data.homes || []).filter(h => h.daily && h.daily.length && !tenantEans.includes(h.ean)).map((h, i) => {
+    const daily = h.daily.slice().sort((a, b) => a.from.localeCompare(b.from));
+    const last = daily[daily.length - 1], before = daily.slice(-15, -1);
+    const avg = before.length ? before.reduce((s, d) => s + d.consumption, 0) / before.length : null;
+    // The cheapest 3 hours in a row from now on (for the washing machine or the car).
+    const ahead = [...(h.today || []), ...(h.tomorrow || [])].filter(p => Date.parse(p.startsAt) + 3600e3 > Date.now());
+    let best = null;
+    for (let j = 0; j + 3 <= ahead.length; j++) {
+      const a = (ahead[j].total + ahead[j + 1].total + ahead[j + 2].total) / 3;
+      if (!best || a < best.avg) best = { avg: a, from: ahead[j].startsAt };
+    }
+    return {
+      name: h.nickname || (h.address && h.address.address1) || `House ${i + 1}`,
+      day: last.from.slice(0, 10), kwh: last.consumption, cost: last.cost,
+      pct: avg ? Math.round((last.consumption - avg) / avg * 100) : null,
+      bars: daily.slice(-7).map(d => d.consumption),
+      price: h.price ? { total: h.price.total, level: h.price.level } : null,
+      best,
+    };
+  });
+  const summary = { ts: Date.now(), houses, problems: (data.problems || []).length };
+  try { localStorage.setItem('home_energy', JSON.stringify(summary)); } catch (e) { /* fine */ }
+  drawEnergy(summary);
+}
+function drawEnergy(s) {
+  if (!s.houses.length) { show('#tEnergy', false); return; }
+  show('#tEnergy');
+  const kr = v => Math.round(v).toLocaleString('en-GB') + ' kr';
+  const pct = p => p == null ? '' : Math.abs(p) < 5 ? 'about usual' : `${Math.abs(p)}% ${p > 0 ? 'above' : 'below'} usual`;
+  const h = s.houses[0], max = Math.max(...h.bars, 1);
+  const dayWord = d => d === addDays(TODAY, -1) ? 'yesterday' : whenWord(d).toLowerCase();
+  let html = `<div class="ebig"><div class="stat"><b>${Math.round(h.kwh)} kWh</b><span>${esc(dayWord(h.day))}${h.cost ? ' · ' + kr(h.cost) : ''}</span></div>
+    <div class="bars" title="Last 7 days">${h.bars.map(b => `<i style="height:${Math.round(b / max * 100)}%"></i>`).join('')}</div></div>`;
+  const lines = [];
+  if (s.houses.length > 1) lines.push(...s.houses.map(x => `🏠 <b>${esc(x.name)}</b>: ${Math.round(x.kwh)} kWh${x.cost ? ', ' + kr(x.cost) : ''}${x.pct != null ? ' (' + pct(x.pct) + ')' : ''}`));
+  else if (h.pct != null) lines.push(`That's ${pct(h.pct)} for the last two weeks.`);
+  if (h.price) {
+    let t = `Now ${Number(h.price.total).toFixed(2)} kr/kWh${h.price.level ? ' (' + (LEVEL_WORD[h.price.level] || human(h.price.level).toLowerCase()) + ')' : ''}.`;
+    if (h.best) {
+      const f = new Date(h.best.from), to = new Date(f.getTime() + 3 * 3600e3);
+      const hh = d => pad(d.getHours());
+      t += ` Cheapest 3 h: ${hh(f)}–${hh(to)}${dayKey(f) === TODAY ? '' : ' ' + whenWord(dayKey(f)).toLowerCase()}.`;
+    }
+    lines.push(t);
+  }
+  if (s.problems) lines.push('⚠️ One Tibber login needs reconnecting on the Energy page.');
+  html += lines.map(l => `<p class="enote">${l}</p>`).join('');
+  $('#tEnergy .body').innerHTML = html;
+}
+
+/* ───────── 🚗 Cars ─────────
+   Reminders only: EU-kontroll within 60 days, no service for over a year, tires 6+ years old,
+   and summer tires on in winter (or winter tires on in summer). Nothing due = one quiet line. */
+async function carsTile(sb) {
+  const { data, error } = await sb.from('family_items').select('id,collection,data').eq('tool', 'cars');
+  if (error) throw error;
+  const rows = c => (data || []).filter(r => r.collection === c).map(r => r.data);
+  // Car info (id = the car's name: 'Brus', 'Snøskred'), and every car named anywhere.
+  const info = Object.fromEntries((data || []).filter(r => r.collection === 'cars').map(r => [r.id, r.data]));
+  const names = [...new Set([...Object.keys(info), ...rows('service').map(s => s.car), ...rows('tires').map(t => t.car)])].filter(Boolean);
+  const month = new Date().getMonth() + 1;
+  const winter = month >= 11 || month <= 3, summer = month >= 6 && month <= 9;
+  const out = [], heads = [];
+  for (const car of names) {
+    const href = 'tools/cars/#' + encodeURIComponent(car);
+    const eu = info[car] && info[car].euDue;
+    if (eu) {
+      const d = daysTo(eu);
+      if (d <= 60) {
+        out.push({ car, text: `EU-kontroll due ${shortDate(eu)}`, badge: d < 0 ? `${-d} days overdue` : `${d} days`, kind: d < 0 ? 'late' : d <= 30 ? 'soon' : '', href: href + '/overview' });
+        if (d <= 30) heads.push({ text: `🚗 ${car} · EU-kontroll ${d < 0 ? 'overdue' : 'in ' + d + ' days'}`, href: href + '/overview', kind: d < 0 ? 'red' : 'warn' });
+      }
+    }
+    const services = rows('service').filter(s => s.car === car && s.date).sort((a, b) => b.date.localeCompare(a.date));
+    if (services.length && daysTo(services[0].date) < -365) {
+      const months = Math.round(-daysTo(services[0].date) / 30.4);
+      out.push({ car, text: `Last service ${months} months ago`, badge: 'book one', kind: 'soon', href: href + '/service' });
+    }
+    for (const t of rows('tires').filter(t => t.car === car && t.onCar)) {
+      const age = t.year ? new Date().getFullYear() - Number(t.year) : 0;
+      if (age >= 6) out.push({ car, text: `${t.name || 'Tires'} are ${age} years old`, badge: 'check them', kind: 'soon', href: href + '/tires' });
+      const kind = `${t.type || ''} ${t.name || ''}`;
+      if (winter && /summer|sommer/i.test(kind)) out.push({ car, text: 'Summer tires still on', badge: 'swap', kind: 'late', href: href + '/tires' });
+      if (summer && /winter|vinter|stud|pigg/i.test(kind)) out.push({ car, text: 'Winter tires still on', badge: 'swap', kind: 'soon', href: href + '/tires' });
+    }
+  }
+  if (!names.length) return;
+  show('#tCars');
+  $('#tCars .body').innerHTML = out.length
+    ? out.map(r => `<div class="trow"><a class="t" href="${esc(r.href)}">${esc(r.car)} · ${esc(r.text)}</a><span class="due ${r.kind}">${esc(r.badge)}</span></div>`).join('')
+    : `<div class="quiet">✓ Nothing due on ${esc(names.join(' or '))}</div>`;
+  setHeads('cars', heads);
+}
+
+/* ───────── 📅 Coming up (shared Google Calendar) ─────────
+   Only when a calendar has been added on the Calendar page. Today's and tomorrow's
+   events also get a heads-up chip. */
+async function calendarTile(sb) {
+  const { feeds, events } = await Family.call('calendar', 'events?days=14', null, sb);
+  if (!feeds.length) return;
+  const now = new Date();
+  const hmTime = d => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const next = events
+    .filter(e => e.allDay ? e.end > TODAY : new Date(e.end) > now)
+    .map(e => {
+      if (e.allDay) { const k = e.start < TODAY ? TODAY : e.start; return { k, sort: k + ' 00:00', time: '', title: e.title }; }
+      const s = new Date(e.start);
+      return { k: dayKey(s), sort: dayKey(s) + ' ' + hmTime(s), time: hmTime(s), title: e.title };
+    })
+    .sort((a, b) => a.sort.localeCompare(b.sort));
+  show('#tSoon');
+  $('#tSoon .body').innerHTML = next.length
+    ? next.slice(0, 5).map(e => `<div class="trow"><span class="t">${esc(e.title)}</span><span class="due${daysTo(e.k) <= 1 ? ' soon' : ''}">${esc(whenWord(e.k))}${e.time ? ' ' + esc(e.time) : ''}</span></div>`).join('')
+    : '<div class="quiet">Nothing in the next two weeks 🌤️</div>';
+  setHeads('cal', next.filter(e => daysTo(e.k) <= 1).slice(0, 2)
+    .map(e => ({ text: `📅 ${e.title} · ${whenWord(e.k)}${e.time ? ' ' + e.time : ''}`, href: 'tools/calendar/' })));
+}
+
+/* ════════════════════════════════════════════════════════════════
+   THE DOCK + "ALL PAGES" PANEL
+   The dock: Home, the pages you've pinned (up to MAX_PINS), and "All". Pins are per person:
+   family_items tool 'home', collection 'dock', id = your name, { tools: [...] }, with a copy on
+   this device. The All panel lists every page in the groups from site.js; "✏️ Arrange" lets
+   you pin (📌) or archive (📦) pages. Archived pages wait at the bottom of the panel.
+═════════════════════════════════════════════════════════════════ */
+const MAX_PINS = 4;
+const DEFAULT_PINS = ['cookbook', 'projects', 'health', 'calendar'];
+const PIN_KEY = 'family_dock';
+const visibleTools = () => site.tools.filter(t => !t.hidden && Family.forMe(t));
+const toolUrl = t => 'tools/' + encodeURIComponent(t.id) + '/';
+let pins = (() => { try { return JSON.parse(localStorage.getItem(PIN_KEY)); } catch (e) { return null; } })();
+const myPins = () => (pins || DEFAULT_PINS).filter(id => toolOn(id)).slice(0, pins ? MAX_PINS : 3);
+
+function drawDock() {
+  const tools = myPins().map(id => site.tools.find(t => t.id === id));
+  $('#dock').innerHTML = `<a class="cur" href="#" data-top><span>🏔️</span><b class="lbl">Home</b></a>
+    ${tools.map(t => `<a href="${esc(toolUrl(t))}"><span>${esc(t.emoji || '🧩')}</span><b class="lbl">${esc(t.name)}</b></a>`).join('')}
+    <button type="button" data-all aria-haspopup="dialog"><span>▦</span><b class="lbl">All</b></button>`;
+  $('#dock [data-top]').onclick = e => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  $('#dock [data-all]').onclick = () => openAll();
+}
+
+async function savePins(ids) {
+  pins = ids;
+  try { localStorage.setItem(PIN_KEY, JSON.stringify(ids)); } catch (e) { /* fine */ }
+  drawDock(); drawApps();
+  const sb = await Family.peek().catch(() => null);
+  if (!sb) return;
+  const { error } = await sb.from('family_items').upsert({ id: Family.me(), tool: 'home', collection: 'dock', data: { tools: ids } }, { onConflict: 'tool,collection,id' });
+  if (error) console.warn('Home: could not save the dock', error);
+}
+// Your saved pins from Supabase, in case they were changed on another device.
+(async () => {
+  const sb = await Family.peek().catch(() => null);
+  if (!sb) return;
+  const { data } = await sb.from('family_items').select('data').eq('tool', 'home').eq('collection', 'dock').eq('id', Family.me()).maybeSingle();
+  if (data && data.data && Array.isArray(data.data.tools)) {
+    pins = data.data.tools;
+    try { localStorage.setItem(PIN_KEY, JSON.stringify(pins)); } catch (e) { /* fine */ }
+    drawDock(); drawApps();
+  }
+})();
+
+let editing = false;
+function drawApps() {
+  const q = $('#find').value.trim().toLowerCase();
+  const pinned = myPins();
+  const match = t => !q || (t.name + ' ' + (t.description || '')).toLowerCase().includes(q);
+  const live = visibleTools().filter(t => !archivedIds.includes(t.id) && match(t));
+  const groups = [...(site.groups || []), { id: '', name: 'More', emoji: '🧩' }];
+  const inGroup = g => live.filter(t => g.id ? t.group === g.id : !groups.some(x => x.id && x.id === t.group));
+  const app = t => `<div>
+      <a class="app c-${esc(t.color || 'meadow')}" href="${esc(toolUrl(t))}" title="${esc(t.description || '')}">
+        <i>${esc(t.emoji || '🧩')}</i>${esc(t.name)}${pinned.includes(t.id) ? '<span class="pinned" aria-label="pinned">📌</span>' : ''}</a>
+      <div class="app-edit" style="justify-content:center">
+        <button type="button" data-pin="${esc(t.id)}" class="${pinned.includes(t.id) ? 'on' : ''}" title="${pinned.includes(t.id) ? 'Unpin from the dock' : 'Pin to the dock'}">📌</button>
+        <button type="button" data-archive="${esc(t.id)}" title="Archive: hide it">📦</button>
+      </div></div>`;
+  const out = visibleTools().filter(t => archivedIds.includes(t.id));
+  $('#apps').innerHTML = groups.map(g => inGroup(g).length ? `<h4>${esc(g.emoji)} ${esc(g.name)}</h4><div class="apps">${inGroup(g).map(app).join('')}</div>` : '').join('')
+    + (q && !live.length ? '<div class="empty">No page called that.</div>' : '')
+    + (editing ? `<p class="hint">📌 pins a page to the dock (up to ${MAX_PINS}). 📦 tucks it away below; nothing in it is deleted.</p>` : '')
+    + (out.length && !q ? `<h4 id="archived">📦 Archived</h4>${out.map(t => `<div class="shelf-row">
+        <span>${esc(t.emoji || '🧩')}</span><a class="name" href="${esc(toolUrl(t))}">${esc(t.name)}</a>
+        <button class="btn sm ghost" type="button" data-restore="${esc(t.id)}">Bring back</button></div>`).join('')}` : '');
+}
+$('#apps').addEventListener('click', async e => {
+  const pin = e.target.closest('[data-pin]'), arch = e.target.closest('[data-archive]'), back = e.target.closest('[data-restore]');
+  if (pin) {
+    const id = pin.dataset.pin, now = myPins();
+    if (now.includes(id)) return savePins(now.filter(x => x !== id));
+    if (now.length >= MAX_PINS) return alert(`The dock has room for ${MAX_PINS}. Unpin one first.`);
+    return savePins([...now, id]);
+  }
+  if (arch || back) {
+    archivedIds = arch ? [...archivedIds, arch.dataset.archive] : archivedIds.filter(id => id !== back.dataset.restore);
+    drawApps(); drawDock();
+    archivedIds = await Family.setArchived(archivedIds);
+  }
 });
 
-drawTools();
-// Then the saved list from Supabase, in case it was changed on another device.
-// (Redrawn either way: by now we know who's signed in, which decides tools marked `only` in site.js.)
-Family.archived().then(ids => { archivedIds = ids; drawTools(); });
-if (location.hash === '#archived') shelf.scrollIntoView();
+function openAll(focusArchived) {
+  document.body.classList.add('all-open');
+  drawApps();
+  if (focusArchived && $('#archived')) $('#archived').scrollIntoView();
+  else if (matchMedia('(hover:hover)').matches) $('#find').focus();   // not on phones: the keyboard would pop up
+}
+function closeAll() {
+  document.body.classList.remove('all-open');
+  $('#find').value = '';
+  if (location.hash === '#all' || location.hash === '#archived') history.replaceState(null, '', location.pathname);
+}
+$('#sheetBg').onclick = closeAll;
+$('#find').oninput = drawApps;
+// Enter in the search box opens the first page that matches.
+$('#find').onkeydown = e => { if (e.key === 'Enter') { const a = $('#apps a.app'); if (a) location.href = a.href; } };
+$('#editBtn').onclick = () => { editing = !editing; $('#sheet').classList.toggle('editing', editing); $('#editBtn').textContent = editing ? '✓ Done' : '✏️ Arrange'; drawApps(); };
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeAll();
+  // "/" anywhere (outside a text box) opens the panel ready to type
+  if (e.key === '/' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); openAll(); $('#find').focus(); }
+});
+drawDock();
+// The ☰ menu on other pages links to #archived; #all opens the panel too.
+if (location.hash === '#archived' || location.hash === '#all') openAll(location.hash === '#archived');
 
 /* ───────── Sticky notes on the fridge ─────────
    Two notes anyone can write on. They're shared through Supabase (family_items: tool 'home',
@@ -253,14 +852,14 @@ if (location.hash === '#archived') shelf.scrollIntoView();
     const m = Math.round((Date.now() - ts) / 60000);
     return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 24 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
   };
-  const show = (id, note) => {
+  const showNote = (id, note) => {
     if (!note) return;
     if (document.activeElement !== box(id)) box(id).value = note.text || '';   // never overwrite while typing
     box(id + 'by').textContent = note.text ? `${note.by || ''}${note.ts ? ', ' + ago(note.ts) : ''}` : '';
   };
   const local = () => { try { return JSON.parse(localStorage.getItem('family_notes')) || {}; } catch (e) { return {}; } };
   const keepLocal = (id, note) => { try { const all = local(); all[id] = note; localStorage.setItem('family_notes', JSON.stringify(all)); } catch (e) { /* private window */ } };
-  ids.forEach(id => show(id, local()[id]));
+  ids.forEach(id => showNote(id, local()[id]));
 
   let sb = null, ready = null;
   // The Supabase client, once someone is signed in (asks to sign in only when `ask` is true).
@@ -272,10 +871,10 @@ if (location.hash === '#archived') shelf.scrollIntoView();
       if (!client) return null;
       sb = client;
       const { data } = await sb.from('family_items').select('id,data').eq('tool', 'home').eq('collection', 'notes');
-      (data || []).forEach(r => { show(r.id, r.data); keepLocal(r.id, r.data); });
+      (data || []).forEach(r => { showNote(r.id, r.data); keepLocal(r.id, r.data); });
       sb.channel('home-notes').on('postgres_changes', { event: '*', schema: 'public', table: 'family_items' }, p => {
         const r = p.new && p.new.tool === 'home' && p.new.collection === 'notes' ? p.new : null;
-        if (r && ids.includes(r.id)) { show(r.id, r.data); keepLocal(r.id, r.data); }
+        if (r && ids.includes(r.id)) { showNote(r.id, r.data); keepLocal(r.id, r.data); }
       }).subscribe();
       return sb;
     }).catch(() => { ready = null; return null; });
@@ -302,43 +901,7 @@ if (location.hash === '#archived') shelf.scrollIntoView();
     });
   });
   // Keep "2 h ago" fresh.
-  setInterval(() => ids.forEach(id => show(id, local()[id])), 60000);
-})();
-
-/* ───────── "Coming up": the next few things on the shared calendar ─────────
-   Only when someone's already signed in on this device and a calendar has been added
-   (on the Calendar page). Never asks anyone to sign in here. */
-(async function comingUp() {
-  try {
-    const sb = await Family.peek();
-    if (!sb) return;
-    const { feeds, events } = await Family.call('calendar', 'events?days=14', null, sb);
-    if (!feeds.length) return;
-    const pad = n => String(n).padStart(2, '0');
-    const key = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-    const now = new Date(), today = key(now);
-    const tmw = new Date(now); tmw.setDate(tmw.getDate() + 1);
-    const dayName = k => k === today ? 'Today' : k === key(tmw) ? 'Tomorrow'
-      : new Date(k + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-    const hm = d => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-    const next = events
-      .filter(e => e.allDay ? e.end > today : new Date(e.end) > now)
-      .map(e => {
-        if (e.allDay) {
-          const k = e.start < today ? today : e.start;     // started already? show it as today
-          return { sort: k + ' 00:00', when: dayName(k), title: e.title };
-        }
-        const s = new Date(e.start);
-        return { sort: key(s) + ' ' + hm(s), when: `${dayName(key(s))} · ${hm(s)}`, title: e.title };
-      })
-      .sort((a, b) => a.sort.localeCompare(b.sort))
-      .slice(0, 5);
-    document.getElementById('comingUp').innerHTML = `<div class="card soon-card">
-      <h3>📅 Coming up <a href="tools/calendar/">Calendar →</a></h3>
-      ${next.length ? next.map(e => `<div class="soon-row"><span class="when">${esc(e.when)}</span><span class="what">${esc(e.title)}</span></div>`).join('')
-        : '<div class="empty" style="padding:8px">Nothing in the next two weeks 🌤️</div>'}
-    </div>`;
-  } catch (e) { console.warn('Coming up: could not read the calendar', e); }
+  setInterval(() => ids.forEach(id => showNote(id, local()[id])), 60000);
 })();
 </script>
 
@@ -358,11 +921,11 @@ const pick = [...SPECIES].sort(() => Math.random() - .5).slice(0, HOW_MANY);
 const critters = pick.map((sp, i) => {
   const el = document.createElement('div');
   const depth = Math.random();                         // 0 = further up the hill, 1 = close to us
-  const size = Math.round(window.innerWidth < 600 ? 40 + depth * 16 : 50 + depth * 22);
+  const size = Math.round(window.innerWidth < 600 ? 38 + depth * 14 : 46 + depth * 20);
   const dir = Math.random() < .5 ? -1 : 1;              // which way it starts walking
   el.className = 'critter' + (dir < 0 ? ' left' : '');   // facing that way from the start (no turn on load)
   el.style.width = el.style.height = size + 'px';
-  el.style.bottom = Math.round(16 - depth * 14) + 'px';
+  el.style.bottom = Math.round(12 - depth * 10) + 'px';
   el.style.zIndex = 3 + Math.round(depth * 10);
   // creature art may point at art/<id>.png inside the game's folder
   el.innerHTML = `<div class="flip"><div class="hop">${creatureSVG(sp).replace(/href="art\//g, 'href="tools/wanderlings/art/')}</div></div>`;

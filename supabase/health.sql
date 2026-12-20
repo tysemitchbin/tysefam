@@ -59,3 +59,27 @@ grant execute on function public.health_upload(text, jsonb) to anon, authenticat
 -- To add (or replace) someone's upload key, run with the sha256 hex of the new key:
 --   insert into public.health_upload_keys (owner, key_hash) values ('Mitch', '<hash>')
 --   on conflict (owner) do update set key_hash = excluded.key_hash;
+
+-- The home page's "Today" tile: just the last few days and the latest workouts, not the whole
+-- history (which is hundreds of KB). Runs as the person asking, so the rule above still means
+-- everyone only ever gets their own row.
+--   select public.health_today();   → { last_synced, updated_at, days: { 'YYYY-MM-DD': {…} }, activities: [ … ] }
+create or replace function public.health_today(days int default 8)
+returns jsonb
+language sql stable security invoker
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'last_synced', h.data->'last_synced',
+    'updated_at', h.updated_at,
+    'days', (select coalesce(jsonb_object_agg(w.key, w.value), '{}'::jsonb) from (
+        select key, value from jsonb_each(coalesce(h.data->'wellness', '{}'::jsonb))
+        order by key desc limit greatest(1, least(days, 31))) w),
+    'activities', (select coalesce(jsonb_agg(a.value order by a.value->>'start_local' desc), '[]'::jsonb) from (
+        select value from jsonb_each(coalesce(h.data->'activities', '{}'::jsonb))
+        order by value->>'start_local' desc limit 3) a))
+  from public.health_data h
+  where h.owner = (select public.family_whoami());
+$$;
+revoke all on function public.health_today(int) from public;
+grant execute on function public.health_today(int) to authenticated;

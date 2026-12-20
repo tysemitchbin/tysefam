@@ -21,8 +21,19 @@ window.SITE = {
     key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJoanl5YmR6dHZtcHl6eW5rdmplIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE1MzQ3MTcsImV4cCI6MjEwNzExMDcxN30.qjm845xs5RRwTN_wYzSVp4WOsyMBns0F20oxT64-1oc'
   },
 
-  /* Every tool on the site, in the order they appear on the home page.
+  /* The groups pages are sorted into: in the home page's "All pages" panel and the ☰ menu.
+     A tool's `group` below is one of these ids. */
+  groups: [
+    { id: 'food',  name: 'Food',           emoji: '🍳' },
+    { id: 'home',  name: 'House & family', emoji: '🏡' },
+    { id: 'me',    name: 'Me',             emoji: '💪' },
+    { id: 'learn', name: 'Learn',          emoji: '📚' },
+    { id: 'play',  name: 'Play',           emoji: '🥚' }
+  ],
+
+  /* Every tool on the site, in the order they appear in their group.
        id          folder name under tools/ (also keeps its saved data separate)
+       group       which group it's listed under (see `groups` above)
        name        shown on the card and in the menu
        emoji       card icon
        description one short line
@@ -32,6 +43,7 @@ window.SITE = {
   tools: [
     {
       id: 'wanderlings',
+      group: 'play',
       name: 'Wanderlings',
       emoji: '🥚',
       description: 'Every walk hatches an egg. Collect creatures, grow a garden, and wander a little further.',
@@ -39,6 +51,7 @@ window.SITE = {
     },
     {
       id: 'statsborger',
+      group: 'learn',
       name: 'Statsborgerprøven',
       emoji: '📚',
       description: 'Study for the Norwegian citizenship test: notes, practice questions, timed mock exams and flashcards.',
@@ -46,6 +59,7 @@ window.SITE = {
     },
     {
       id: 'teoriprove',
+      group: 'learn',
       name: 'Teoriprøven',
       emoji: '🚗',
       description: 'Study for the class B driving theory test: notes, road signs, practice questions, timed mock exams and flashcards.',
@@ -53,6 +67,7 @@ window.SITE = {
     },
     {
       id: 'norskprove',
+      group: 'learn',
       name: 'Norskprøven',
       emoji: '🗣️',
       description: 'Study for the Norwegian language test at B1–B2: grammar, reading, listening, writing and speaking practice.',
@@ -60,6 +75,7 @@ window.SITE = {
     },
     {
       id: 'calendar',
+      group: 'home',
       name: 'Calendar',
       emoji: '📅',
       description: 'What’s coming up, from our shared Google Calendar.',
@@ -67,20 +83,15 @@ window.SITE = {
     },
     {
       id: 'cookbook',
+      group: 'food',
       name: 'Cookbook',
       emoji: '📖',
       description: 'Our recipes: paste a link or a whole recipe and it’s sorted by meal, protein, cuisine, time, difficulty and cost.',
       color: 'sun'
     },
     {
-      id: 'packing',
-      name: 'Packing',
-      emoji: '🧳',
-      description: 'Shared packing lists for weekends away, day trips and the other house, with baby things counted for you.',
-      color: 'peach'
-    },
-    {
       id: 'baby-tor',
+      group: 'food',
       name: 'Baby Tor',
       emoji: '👶',
       description: 'Food and movement: starting solids (meal log, week plan, allergens, what to give when) plus floor play and motor milestones.',
@@ -88,6 +99,7 @@ window.SITE = {
     },
     {
       id: 'trx',
+      group: 'me',
       name: 'TRX Training',
       emoji: '🏋️',
       description: 'Suspension-strap exercises with diagrams, ready-made workouts, your own workouts and a timer that talks you through them.',
@@ -95,6 +107,7 @@ window.SITE = {
     },
     {
       id: 'energy',
+      group: 'home',
       name: 'Energy',
       emoji: '⚡',
       description: 'Power prices, electricity use and the bills for both houses: Tibber, BKK and Elvia.',
@@ -102,6 +115,7 @@ window.SITE = {
     },
     {
       id: 'baseball',
+      group: 'me',
       name: 'Baseball Stats',
       emoji: '⚾',
       description: 'Mitch’s career numbers from college, London and Bergen: batting, pitching, fielding and charts.',
@@ -109,6 +123,7 @@ window.SITE = {
     },
     {
       id: 'health',
+      group: 'me',
       name: 'Health',
       emoji: '🫀',
       description: 'Recovery and training from your Garmin watch: HRV, sleep, readiness and workouts.',
@@ -117,6 +132,7 @@ window.SITE = {
     },
     {
       id: 'cars',
+      group: 'home',
       name: 'Cars',
       emoji: '🚗',
       description: 'Brus and Snøskred: specs, service history, tires and fuel use.',
@@ -124,6 +140,7 @@ window.SITE = {
     },
     {
       id: 'projects',
+      group: 'home',
       name: 'Projects',
       emoji: '🛠️',
       description: 'Chores, weekend jobs and the big long-term projects: who, when, steps and what to buy for them.',
@@ -131,13 +148,23 @@ window.SITE = {
     },
     {
       id: 'to-buy',
+      group: 'home',
       name: 'To Buy',
       emoji: '🛍️',
       description: 'Things you want to buy one day, so they don’t get forgotten: ski crampons, a stroller, paint…',
       color: 'peach'
     },
     {
+      id: 'packing',
+      group: 'home',
+      name: 'Packing',
+      emoji: '🧳',
+      description: 'Shared packing lists for weekends away, day trips and the other house, with baby things counted for you.',
+      color: 'peach'
+    },
+    {
       id: 'new-tool-template',
+      group: 'home',
       name: 'New Tool Template',
       emoji: '🧪',
       description: 'Starter page to copy when building a new tool.',

@@ -5,8 +5,9 @@ bundler or npm. The owner isn't a programmer: never ask them to run terminal com
 code readable and commented for a non-expert.
 
 ## Layout
-- `site.js`: `window.SITE`: site name, `people`, `supabase {url,key}`, and the `tools` registry.
-  The home page and the ☰ menu are generated from `tools`.
+- `site.js`: `window.SITE`: site name, `people`, `supabase {url,key}`, `groups` (Food, House & family, Me, Learn,
+  Play) and the `tools` registry (each with a `group`). The home page's "All" panel and the ☰ menu list `tools`
+  under those groups.
 - `shared/family.js`: `window.Family`: `store(toolId)`, `me()`, `forMe(tool)`, `entries()`, `esc()`, `url()`, `signOut()`,
   `client()`, `peek()` (client only if already signed in, never shows the sign-in card),
   `call(fn, route, body)` (call an edge function as the signed-in person) and
@@ -27,10 +28,21 @@ code readable and commented for a non-expert.
   (`game_state`, `garden_shares`, `rwgps_*`) and the `rwgps` edge function in
   `supabase/functions/rwgps/`. It shares the sign-in session with the rest of the site (same
   project, same origin).
-- `index.html` (home): borrows `SPECIES`/`creatureSVG` from `tools/wanderlings/creatures.js` so a few
-  creatures stroll on the header hills, and shows a "Coming up" box from the calendar via `Family.peek()`.
-  Under the title are two shared sticky notes (instead of `SITE.tagline`): `family_items` tool `home`,
-  collection `notes`, ids `note1`/`note2` `{text, by, ts}`, live via realtime, with a copy in localStorage.
+- `index.html` (home, "the fridge door"): header with hills, a few Wanderlings creatures (`SPECIES`/`creatureSVG`
+  from `tools/wanderlings/creatures.js`) and two shared sticky notes (`family_items` tool `home`, collection `notes`,
+  ids `note1`/`note2` `{text, by, ts}`, live, copy in localStorage). Then heads-up chips (late jobs, EU-kontroll
+  within 30 days, today's/tomorrow's events) and tiles, each reading its tool's own data and linking into it:
+  Meal plan (cookbook `plan`, next 7 days) · Today (Garmin, via the `health_today()` RPC in `supabase/health.sql`,
+  only for people who can see Health) · Groceries (the Cookbook's shopping list for the next 7 days, built with
+  `tools/cookbook/*.js` exactly like `#shop`; tick and add right on the tile, same `shop`/`shopExtra` ids) · Jobs
+  (projects late / due within 14 days / doing / high priority; tick = done) · Electricity (`energy` function
+  `homes`, tenant houses left out, summary cached 20 min in localStorage `home_energy`) · Cars (reminders only:
+  EU-kontroll ≤ 60 days, no service for a year, tires 6+ years old or the wrong season) · Coming up (calendar).
+  Tiles only load when someone is already signed in (`Family.peek()`); otherwise one "Sign in" card. A tile
+  hides when its tool is archived. Navigation: a dock along the bottom (Home, up to 4 pinned pages, "All"); pins
+  per person in `family_items` tool `home`, collection `dock`, id = name, `{tools: [...]}`, copy in localStorage
+  `family_dock`. "All" opens a panel with every page under its group, a search box ("/" opens it), "✏️ Arrange"
+  to pin 📌 or archive 📦, and the archived pages at the bottom (`#archived` / `#all` open it).
 - `tools/calendar/`: view-only shared Google Calendar. The `calendar` edge function
   (`supabase/functions/calendar/`, verify_jwt ON, checks the guest list) reads each calendar's secret
   iCal link from `calendar_feeds` (`supabase/calendar.sql`; RLS on, no policies) and expands repeats
@@ -44,7 +56,8 @@ code readable and commented for a non-expert.
   it's hidden from others' home page and menu). NOT family-shared: data is in `health_data`
   (`supabase/health.sql`), one row per person, RLS = `owner = family_whoami()`. It's uploaded by
   the sync script on Mitch's PC (`D:\Documents\Claude projects\garmin-ai\sync_garmin.py`) via the
-  `health_upload(upload_key, payload)` RPC; only a hash of the key is stored. The page drops the
+  `health_upload(upload_key, payload)` RPC; only a hash of the key is stored. The home page's Today tile reads
+  just the last few days with `health_today(days)` (security invoker, so the same own-row rule applies). The page drops the
   data into `dashboard-template.html` (a copy of garmin-ai's `dashboard_template.html`, no data in
   it) and shows it in a frame. Never commit health data to this public repo.
 - `tools/baseball/`: Mitch's career baseball stats (college, London Mets, Bergen Wet Sox incl. NM i
