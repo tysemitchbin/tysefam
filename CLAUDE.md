@@ -146,6 +146,8 @@ code readable and commented for a non-expert.
   `{car, km, liters, nok?, date ('' = unknown), ts, by}`: Mitch's claude.ai skill `fuel-log` inserts rows straight
   into that table, so keep those names. L/100 km, MPG, tire age and insights are worked out on the page.
   `tools/fuel/` is only a redirect to the Fuel tab. Visible to everyone (Mitch and Ellie).
+- Projects and To Buy show their cards in balanced columns (`showCards()`: each card goes into the shortest
+  column, so a long list never leaves gaps under short ones), not a CSS grid.
 - `tools/projects/`: chores, jobs and big long-term projects. `family_items` tool `projects`, collection `projects`
   `{title, notes, size: chore|job|project, area: house|garden|car|baby|admin|other, who ('' = anyone), prio: high|normal|low,
   status: todo|doing|done, due, doneAt, later, steps: [{text, done}]}`; every field but `title` may be missing (the page fills in
@@ -154,7 +156,10 @@ code readable and commented for a non-expert.
   into that table from chat, so keep those names (update the skill if they change).
 - `tools/to-buy/`: things to buy one day so they aren't forgotten (not food). Tool `to-buy`, collection `items`
   `{name, notes, cat: home|outdoor|baby|clothes|kitchen|car|tech|gift|other, prio: need|want|someday, price (kr, 0 = unknown),
-  where, link, for ('' / a person / 'baby'), project (a Projects id), bought, boughtAt}`. `#id=<id>` opens one,
+  where, link, for ('' / a person / 'baby'), project (a Projects id), bought, boughtAt, parts?}`. `parts` makes it a SET of
+  things ("Home gym stuff"): `[{id, name, price, link, bought, boughtAt}]`; the set's price is its things added up (its own
+  `price` when none has one), each thing is ticked on its own (inline, or in the edit box), and ticking the last one
+  ticks the set. The add boxes read a price on the end and a pasted link. `#id=<id>` opens one,
   `#project=<id>` shows a project's things; the Projects edit box lists and adds them too. Skill:
   `tools/to-buy/claude-skill/to-buy/SKILL.md`, same rules as above.
 - `tools/packing/`: shared packing checklists in `family_items` (tool `packing`: `lists`, `items`, `trip`).

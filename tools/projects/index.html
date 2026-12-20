@@ -44,7 +44,10 @@
 .search:focus{border-color:var(--meadow);}
 select.small{border:2px solid var(--line);border-radius:999px;padding:6px 10px;background:#fff;font-weight:700;font-size:.88rem;color:var(--forest);}
 
-.sections{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:18px;align-items:start;}
+/* The cards sit in side-by-side columns (as many as fit, at least 290px wide each). Each card goes
+   into whichever column is shortest so far, so a long list never leaves a big gap under the short ones. */
+.sections{display:flex;gap:18px;align-items:flex-start;}
+.sections .col{flex:1;min-width:0;display:flex;flex-direction:column;gap:18px;}
 .sections .card{margin:0;}
 .card h3 .cnt{margin-left:auto;font-family:'Nunito',sans-serif;font-size:.8rem;font-weight:800;color:var(--ink-soft);}
 .card h3 small{font-family:'Nunito',sans-serif;font-weight:700;font-size:.78rem;color:var(--ink-soft);}
@@ -275,15 +278,15 @@ function draw() {
   const filtered = q || who !== 'all' || area !== 'all';
 
   if (!all.length) {
-    $('#sections').innerHTML = `<div class="card" style="grid-column:1/-1"><div class="empty"><span class="big">🛠️</span>
-      Nothing on the list yet. Add the first thing above, big or small.</div></div>`;
+    showCards(`<div class="card"><div class="empty"><span class="big">🛠️</span>
+      Nothing on the list yet. Add the first thing above, big or small.</div></div>`);
     return;
   }
 
   if (view === 'done') {
     rows.sort((a, b) => (b[1].doneAt || '').localeCompare(a[1].doneAt || '') || (b[1].ts || 0) - (a[1].ts || 0));
-    $('#sections').innerHTML = `<div class="card" style="grid-column:1/-1"><h3>✅ Done<span class="cnt">${rows.length}</span></h3>
-      <ul class="list">${rows.map(r => itemHTML(r)).join('') || '<div class="empty">Nothing here.</div>'}</ul></div>`;
+    showCards(`<div class="card"><h3>✅ Done<span class="cnt">${rows.length}</span></h3>
+      <ul class="list">${rows.map(r => itemHTML(r)).join('') || '<div class="empty">Nothing here.</div>'}</ul></div>`);
     return;
   }
 
@@ -302,23 +305,46 @@ function draw() {
     }
     const none = rows.filter(([, p]) => !p.due).sort(byDate);
     if (none.length) out.push(card(noDate, none));
-    return out.join('') || `<div class="card" style="grid-column:1/-1"><div class="empty">${filtered ? 'None match.' : 'Nothing here.'}</div></div>`;
+    return out.join('') || `<div class="card"><div class="empty">${filtered ? 'None match.' : 'Nothing here.'}</div></div>`;
   };
 
   if (view === 'later') {
-    $('#sections').innerHTML = timeGroups(WHEN_LATER, '📌 Someday (no date)');
+    showCards(timeGroups(WHEN_LATER, '📌 Someday (no date)'));
     return;
   }
   if (groupBy === 'date') {
-    $('#sections').innerHTML = timeGroups(WHEN_NOW, '❔ No date');
+    showCards(timeGroups(WHEN_NOW, '❔ No date'));
     return;
   }
 
   // Now, by size: one card per size. Inside: started first, then the urgent ones, then by date.
   const order = ([, a], [, b]) => (b.status === 'doing') - (a.status === 'doing') || prioRank(a) - prioRank(b)
     || (a.due || '9999').localeCompare(b.due || '9999') || (a.ts || 0) - (b.ts || 0);
-  $('#sections').innerHTML = SIZES.map(s => card(`${s.emoji} ${s.name}`, rows.filter(([, p]) => sizeOf(p) === s.id).sort(order), s.hint)).join('');
+  showCards(SIZES.map(s => card(`${s.emoji} ${s.name}`, rows.filter(([, p]) => sizeOf(p) === s.id).sort(order), s.hint)).join(''));
 }
+
+/* Put the cards into columns: as many columns as fit (each at least COL_MIN px), and each card into
+   the column that's shortest so far. A single card (Done, or an empty list) gets the full width. */
+const COL_MIN = 290, COL_GAP = 18;
+let lastCards = '';
+function showCards(html) {
+  lastCards = html;
+  const box = $('#sections');
+  const tmp = document.createElement('div');
+  tmp.innerHTML = html;
+  const cards = [...tmp.children];
+  const fit = Math.max(1, Math.floor((box.clientWidth + COL_GAP) / (COL_MIN + COL_GAP)));
+  const n = Math.min(fit, cards.length);
+  box.innerHTML = '';
+  const cols = Array.from({ length: n }, () => box.appendChild(Object.assign(document.createElement('div'), { className: 'col' })));
+  for (const c of cards) cols.reduce((a, b) => (b.offsetHeight < a.offsetHeight ? b : a)).appendChild(c);
+}
+// When the window gets wider or narrower, lay the same cards out again if the number of columns changes.
+let lastFit = 0;
+window.addEventListener('resize', () => {
+  const fit = Math.floor(($('#sections').clientWidth + COL_GAP) / (COL_MIN + COL_GAP));
+  if (fit !== lastFit) { lastFit = fit; if (lastCards) showCards(lastCards); }
+});
 
 function itemHTML([id, p]) {
   const a = areaOf(p), steps = p.steps || [], n = steps.filter(s => s.done).length;
@@ -466,7 +492,12 @@ $('#newStep').addEventListener('keydown', e => { if (e.key === 'Enter') { e.prev
 function drawBuys() {
   const list = Object.values(buys).filter(b => b.project === editing).sort((a, b) => !!a.bought - !!b.bought);
   $('#buyBox').innerHTML = `<div class="lbl">🛒 Things to buy for this</div>
-    ${list.length ? `<ul class="buys">${list.map(b => `<li${b.bought ? ' style="text-decoration:line-through;color:var(--ink-soft)"' : ''}>${esc(b.name)}</li>`).join('')}</ul>` : ''}
+    ${list.length ? `<ul class="buys">${list.map(b => {
+      // A set of things ("Home gym stuff") shows how far along it is.
+      const parts = Array.isArray(b.parts) ? b.parts.filter(p => p && p.name) : [];
+      const prog = parts.length ? ` <span style="color:var(--ink-soft);font-size:.82rem">(${parts.filter(p => p.bought).length} of ${parts.length} bought)</span>` : '';
+      return `<li${b.bought ? ' style="text-decoration:line-through;color:var(--ink-soft)"' : ''}>${esc(b.name)}${prog}</li>`;
+    }).join('')}</ul>` : ''}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
       <button class="btn ghost sm" type="button" id="addBuy">＋ Add something to buy</button>
       ${list.length ? `<a class="btn ghost sm" href="../to-buy/#project=${encodeURIComponent(editing)}" style="text-decoration:none">Open in To Buy →</a>` : ''}

@@ -19,6 +19,10 @@
          for      '' (everyone / the house), a name from SITE.people, or 'baby'
          project  id of a project on the Projects page, or '' (optional)
          bought   true/false                            boughtAt 'YYYY-MM-DD'
+         parts    optional: makes it a SET of things ("Home gym stuff"), each one
+                  { id, name, price (kr, 0 = unknown), link, bought, boughtAt }.
+                  A set's price is its things' prices added up (or its own price
+                  when none of them has one). Ticking the last thing ticks the set.
          ts, by   (added automatically) }
      Every field but `name` may be missing: the page fills in the defaults.
      Claude adds things straight into this table from chat (the skill is in
@@ -43,7 +47,10 @@
 .banner{display:flex;align-items:center;gap:10px;background:#e3eff4;border-radius:14px;padding:10px 14px;margin-bottom:14px;font-weight:700;color:#3f7d93;}
 .banner button{margin-left:auto;}
 
-.sections{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:18px;align-items:start;}
+/* The cards sit in side-by-side columns (as many as fit, at least 290px wide each). Each card goes
+   into whichever column is shortest so far, so a long list never leaves a big gap under the short ones. */
+.sections{display:flex;gap:18px;align-items:flex-start;}
+.sections .col{flex:1;min-width:0;display:flex;flex-direction:column;gap:18px;}
 .sections .card{margin:0;}
 .card h3 .cnt{margin-left:auto;font-family:'Nunito',sans-serif;font-size:.8rem;font-weight:800;color:var(--ink-soft);}
 .item .txt{cursor:pointer;}
@@ -55,6 +62,30 @@
 .pill.proj{background:#e3f1df;color:var(--meadow-deep);text-decoration:none;}
 .note{font-size:.8rem;color:var(--ink-soft);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .go{flex:0 0 auto;text-decoration:none;font-size:1.05rem;padding:2px 4px;border-radius:8px;}
+
+/* sets: one thing made of several ("Home gym stuff": a bench, kettlebells, a mat…) */
+.pill.set{background:#efe6f7;color:#7a4f9a;border:none;cursor:pointer;font-family:inherit;}
+.prog{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:.78rem;font-weight:700;color:var(--ink-soft);}
+.mini{flex:0 0 70px;height:7px;border-radius:999px;background:#eef0e8;overflow:hidden;}
+.mini>div{height:100%;background:var(--meadow);}
+.parts{list-style:none;margin:8px 0 0;padding:0 0 0 2px;border-left:3px solid #efe6f7;}
+.part{display:flex;align-items:center;gap:9px;padding:6px 0 6px 10px;cursor:default;}
+.part .check{width:20px;height:20px;border-radius:6px;}
+.part .check.done::after{font-size:.72rem;}
+.part .pn{flex:1;min-width:0;font-weight:700;font-size:.92rem;word-break:break-word;}
+.part.done .pn{text-decoration:line-through;color:var(--ink-soft);}
+.part .pk{font-size:.75rem;font-weight:800;color:#9a7a12;white-space:nowrap;}
+.partadd{display:flex;gap:6px;margin:4px 0 2px 10px;}
+.partadd input{flex:1;min-width:0;border:2px solid var(--line);border-radius:10px;padding:6px 9px;font-size:.88rem;background:#fff;outline:none;}
+.partadd input:focus{border-color:var(--meadow);}
+.partadd button{border:none;border-radius:10px;background:var(--meadow);color:#fff;font-weight:800;padding:0 11px;}
+/* the set's things in the edit box */
+.pe-list{display:flex;flex-direction:column;gap:8px;}
+.pe{display:grid;grid-template-columns:auto 1fr 84px auto;gap:6px;align-items:center;background:#f7f4ec;border-radius:12px;padding:8px;}
+.pe input[type=checkbox]{width:20px;height:20px;accent-color:var(--meadow);}
+.pe .plink{grid-column:2 / 4;}
+.pe .field{padding:7px 9px;font-size:.9rem;}
+.pe .del{grid-row:1;grid-column:4;}
 .go:hover{background:#eef6ea;}
 
 /* on phones the add box gets its own line, with the choice and button underneath */
@@ -84,7 +115,7 @@ textarea.field{min-height:70px;resize:vertical;}
     <span style="flex:1"></span>
     <span id="sync" class="badge local">…</span>
   </div>
-  <p class="hint">Things you want to buy, so they don't get forgotten. Add a rough price on the end (e.g. “Ski crampons 900 kr”) and it's picked up. Tick when it's bought.</p>
+  <p class="hint">Things you want to buy, so they don't get forgotten. Add a rough price on the end (e.g. “Ski crampons 900 kr”) and it's picked up. Tick when it's bought. For something made of several things (“Home gym stuff”), tap it and add the things to the set, each with its own price and link.</p>
 
   <div class="card">
     <div class="addrow add">
@@ -113,10 +144,16 @@ textarea.field{min-height:70px;resize:vertical;}
       <label>For<select class="field" name="for"></select></label>
       <label>Rough price (kr)<input class="field" type="number" name="price" min="0" step="1" inputmode="numeric"></label>
     </div>
+    <div class="added" id="setPriceHint"></div>
     <label>Where to buy it<input class="field" name="where" maxlength="80" placeholder="e.g. XXL, Clas Ohlson, Finn"></label>
     <label>Link<input class="field" name="link" type="url" placeholder="https://…"></label>
     <label>For a project<select class="field" name="project"></select></label>
     <label>Notes<textarea class="field" name="notes" placeholder="Size, colour, model, what to look out for…"></textarea></label>
+    <div>
+      <label style="margin-bottom:6px">📦 Things in this set <span style="font-weight:700">(optional: for one thing made of several, like “Home gym stuff”)</span></label>
+      <div class="pe-list" id="peList"></div>
+      <button class="btn ghost sm" type="button" id="peAdd" style="margin-top:8px">＋ Add a thing</button>
+    </div>
     <label class="tick"><input type="checkbox" name="bought"> ✅ Bought</label>
     <div class="added" id="addedBy"></div>
     <div class="dlg-acts">
@@ -162,6 +199,29 @@ const prioOf = it => find(PRIOS, it.prio) || find(PRIOS, 'want');
 const kr = n => `${Math.round(n).toLocaleString('nb-NO')} kr`;
 const safeLink = u => /^https?:\/\//i.test(u || '') ? u : '';   // never let a "javascript:" link through
 
+/* ───────── sets ─────────
+   An item with `parts` is a set of things. Its price is what the things add up to (or the item's own
+   price when none of them has a price); "left" is what the things not bought yet add up to. */
+const partsOf = it => Array.isArray(it.parts) ? it.parts.filter(p => p && p.name) : [];
+const priced = list => list.some(p => Number(p.price) > 0);
+const sumOf = list => list.reduce((t, p) => t + (Number(p.price) || 0), 0);
+const fullPrice = it => priced(partsOf(it)) ? sumOf(partsOf(it)) : Number(it.price) || 0;
+const leftPrice = it => priced(partsOf(it)) ? sumOf(partsOf(it).filter(p => !p.bought)) : (it.bought ? 0 : Number(it.price) || 0);
+const partId = () => Math.random().toString(36).slice(2, 9);
+
+/* Read a typed line: a web address anywhere in it becomes the link, and a price on the end
+   ("… 450 kr", "~6000kr", "300,-") becomes the price. What's left is the name.
+     "Kettlebell 16 kg 650 kr https://www.xxl.no/…" → { name: 'Kettlebell 16 kg', price: 650, link: 'https://…' } */
+function readLine(text) {
+  let name = String(text || '').trim(), link = '', price = 0;
+  const u = name.match(/https?:\/\/\S+/i);
+  if (u) { link = u[0]; name = (name.slice(0, u.index) + ' ' + name.slice(u.index + u[0].length)).replace(/\s+/g, ' ').trim(); }
+  const m = name.match(/\s+[~≈ca.]*\s*(\d[\d\s.]*)\s*(kr|nok|,-)\s*$/i);
+  if (m) { price = Number(m[1].replace(/[\s.]/g, '')) || 0; name = name.slice(0, m.index).trim() || name; }
+  if (!name && link) { try { name = new URL(link).hostname.replace(/^www\./, ''); } catch (e) { name = 'Link'; } }
+  return { name, price, link };
+}
+
 /* ───────── dates ───────── */
 const pad = n => String(n).padStart(2, '0');
 const isoDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -177,7 +237,7 @@ try { groupBy = localStorage.getItem('tobuy_group') || 'prio'; } catch (e) {}
 function matches(it) {
   if (cat !== 'all' && catOf(it).id !== cat) return false;
   if (project && it.project !== project) return false;
-  if (q && ![it.name, it.notes, it.where].join(' ').toLowerCase().includes(q)) return false;
+  if (q && ![it.name, it.notes, it.where, ...partsOf(it).map(p => p.name)].join(' ').toLowerCase().includes(q)) return false;
   return true;
 }
 
@@ -206,26 +266,28 @@ function draw() {
   const rows = shown.filter(([, it]) => matches(it));
 
   // Rough total of what's left to buy (only things with a price).
-  const priced = rows.filter(([, it]) => Number(it.price) > 0);
-  const sum = priced.reduce((s, [, it]) => s + Number(it.price), 0);
+  // (A set counts what its things not bought yet add up to; on the Bought list, everything it cost.)
+  const priceOf = it => view === 'open' ? leftPrice(it) : fullPrice(it);
+  const withPrice = rows.filter(([, it]) => priceOf(it) > 0);
+  const sum = withPrice.reduce((s, [, it]) => s + priceOf(it), 0);
   $('#total').innerHTML = !rows.length ? '' : view === 'open'
-    ? `${rows.length} thing${rows.length > 1 ? 's' : ''}${sum ? ` · about ${kr(sum)} <span>(${priced.length} with a price)</span>` : ''}`
+    ? `${rows.length} thing${rows.length > 1 ? 's' : ''}${sum ? ` · about ${kr(sum)} <span>(${withPrice.length} with a price)</span>` : ''}`
     : `${rows.length} bought${sum ? ` · about ${kr(sum)}` : ''}`;
 
   if (!all.length) {
-    $('#sections').innerHTML = `<div class="card" style="grid-column:1/-1"><div class="empty"><span class="big">🛍️</span>
-      Nothing on the list yet. Add the first thing above.</div></div>`;
+    showCards(`<div class="card"><div class="empty"><span class="big">🛍️</span>
+      Nothing on the list yet. Add the first thing above.</div></div>`);
     return;
   }
   if (!rows.length) {
-    $('#sections').innerHTML = `<div class="card" style="grid-column:1/-1"><div class="empty">${view === 'open' ? 'Nothing to buy here 🎉' : 'Nothing bought yet.'}</div></div>`;
+    showCards(`<div class="card"><div class="empty">${view === 'open' ? 'Nothing to buy here 🎉' : 'Nothing bought yet.'}</div></div>`);
     return;
   }
 
   if (view === 'bought') {
     rows.sort((a, b) => (b[1].boughtAt || '').localeCompare(a[1].boughtAt || '') || (b[1].ts || 0) - (a[1].ts || 0));
-    $('#sections').innerHTML = `<div class="card" style="grid-column:1/-1"><h3>✅ Bought<span class="cnt">${rows.length}</span></h3>
-      <ul class="list">${rows.map(itemHTML).join('')}</ul></div>`;
+    showCards(`<div class="card"><h3>✅ Bought<span class="cnt">${rows.length}</span></h3>
+      <ul class="list">${rows.map(itemHTML).join('')}</ul></div>`);
     return;
   }
 
@@ -233,27 +295,74 @@ function draw() {
   const groups = groupBy === 'cat'
     ? CATS.map(c => ({ label: `${c.emoji} ${c.name}`, rows: rows.filter(([, it]) => catOf(it).id === c.id) }))
     : PRIOS.map(pr => ({ label: `${pr.emoji} ${pr.name}`, rows: rows.filter(([, it]) => prioOf(it).id === pr.id) }));
-  $('#sections').innerHTML = groups.filter(g => g.rows.length).map(g => {
-    const s = g.rows.reduce((t, [, it]) => t + (Number(it.price) || 0), 0);
+  showCards(groups.filter(g => g.rows.length).map(g => {
+    const s = g.rows.reduce((t, [, it]) => t + leftPrice(it), 0);
     return `<div class="card"><h3>${esc(g.label)}<span class="cnt">${g.rows.length}${s ? ` · ~${kr(s)}` : ''}</span></h3>
       <ul class="list">${g.rows.map(itemHTML).join('')}</ul></div>`;
-  }).join('');
+  }).join(''));
 }
+
+/* Put the cards into columns: as many columns as fit (each at least COL_MIN px), and each card into
+   the column that's shortest so far. A single card (Bought, or an empty list) gets the full width. */
+const COL_MIN = 290, COL_GAP = 18;
+let lastCards = '';
+function showCards(html) {
+  lastCards = html;
+  const box = $('#sections');
+  // Keep whatever you were typing in a set's "add" box (the list redraws when anything changes).
+  const typing = document.activeElement && document.activeElement.closest('.partadd');
+  const keep = typing ? { set: typing.dataset.set, text: document.activeElement.value } : null;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = html;
+  const cards = [...tmp.children];
+  const fit = Math.max(1, Math.floor((box.clientWidth + COL_GAP) / (COL_MIN + COL_GAP)));
+  const n = Math.min(fit, cards.length);
+  box.innerHTML = '';
+  const cols = Array.from({ length: n }, () => box.appendChild(Object.assign(document.createElement('div'), { className: 'col' })));
+  for (const c of cards) cols.reduce((a, b) => (b.offsetHeight < a.offsetHeight ? b : a)).appendChild(c);
+  if (keep) {
+    const input = box.querySelector(`.partadd[data-set="${CSS.escape(keep.set)}"] input`);
+    if (input) { input.value = keep.text; input.focus(); }
+  }
+}
+// When the window gets wider or narrower, lay the same cards out again if the number of columns changes.
+let lastFit = 0;
+window.addEventListener('resize', () => {
+  const fit = Math.floor(($('#sections').clientWidth + COL_GAP) / (COL_MIN + COL_GAP));
+  if (fit !== lastFit) { lastFit = fit; if (lastCards) showCards(lastCards); }
+});
 
 function itemHTML([id, it]) {
   const c = catOf(it), pills = [];
   if (groupBy === 'prio' || it.bought) pills.push(`<span class="pill">${c.emoji} ${esc(c.name)}</span>`);
   if (groupBy === 'cat' && !it.bought) pills.push(`<span class="pill${it.prio === 'need' ? ' need' : ''}">${prioOf(it).emoji} ${esc(prioOf(it).name)}</span>`);
-  if (Number(it.price) > 0) pills.push(`<span class="pill kr">~${kr(it.price)}</span>`);
+  const parts = partsOf(it), total = fullPrice(it);
+  if (total > 0) pills.push(`<span class="pill kr">~${kr(total)}</span>`);
   if (it.for) pills.push(`<span class="pill">${it.for === 'baby' ? '👶 Baby' : '🧑 ' + esc(it.for)}</span>`);
   if (it.where) pills.push(`<span class="pill">📍 ${esc(it.where)}</span>`);
   if (it.project && projects[it.project]) pills.push(`<a class="pill proj" href="../projects/#id=${encodeURIComponent(it.project)}">🛠️ ${esc(projects[it.project].title)}</a>`);
   if (it.bought && it.boughtAt) pills.push(`<span class="pill">✅ ${esc(nice(it.boughtAt))}</span>`);
   const link = safeLink(it.link);
+  // A set: how many of its things are bought, and (when opened) the things themselves.
+  let set = '';
+  if (parts.length) {
+    const got = parts.filter(p => p.bought).length, open = openSets.has(id);
+    pills.unshift(`<button type="button" class="pill set" data-toggle="${esc(id)}" aria-expanded="${open}">📦 ${open ? '▾' : '▸'} ${parts.length} thing${parts.length > 1 ? 's' : ''}</button>`);
+    set = `<div class="prog"><div class="mini"><div style="width:${Math.round(got / parts.length * 100)}%"></div></div>${got} of ${parts.length} bought${
+      priced(parts) && got && got < parts.length ? ` · ~${kr(leftPrice(it))} left` : ''}</div>`;
+    if (open) set += `<ul class="parts">${parts.map(p => {
+      const pl = safeLink(p.link);
+      return `<li class="part${p.bought ? ' done' : ''}" data-pid="${esc(p.id)}">
+        <div class="check${p.bought ? ' done' : ''}" role="checkbox" aria-checked="${!!p.bought}" tabindex="0" title="Bought"></div>
+        <span class="pn">${esc(p.name)}</span>${Number(p.price) > 0 ? `<span class="pk">~${kr(p.price)}</span>` : ''}
+        ${pl ? `<a class="go" href="${esc(pl)}" target="_blank" rel="noopener" title="Open the link">🔗</a>` : ''}</li>`;
+    }).join('')}</ul>
+    ${it.bought ? '' : `<form class="partadd" data-set="${esc(id)}"><input maxlength="300" placeholder="Add a thing…" title="Name, then a price (e.g. 450 kr) and a link if you have them" aria-label="Add a thing to this set"><button aria-label="Add">+</button></form>`}`;
+  }
   return `<li class="item${it.bought ? ' done' : ''}" data-id="${esc(id)}">
     <div class="check${it.bought ? ' done' : ''}" role="checkbox" aria-checked="${!!it.bought}" tabindex="0" title="Bought"></div>
     <div class="txt"><div class="ttl">${esc(it.name || '(no name)')}</div><div class="pills">${pills.join('')}</div>
-      ${it.notes ? `<div class="note">${esc(it.notes.split('\n')[0])}</div>` : ''}</div>
+      ${it.notes ? `<div class="note">${esc(it.notes.split('\n')[0])}</div>` : ''}${set}</div>
     ${link ? `<a class="go" href="${esc(link)}" target="_blank" rel="noopener" title="Open the link">🔗</a>` : ''}
   </li>`;
 }
@@ -261,8 +370,29 @@ function itemHTML([id, it]) {
 /* ───────── ticking off ───────── */
 function toggleBought(id) {
   const it = items[id]; if (!it) return;
-  store.update('items', id, it.bought ? { bought: false, boughtAt: '' } : { bought: true, boughtAt: today() });
+  if (it.bought) return store.update('items', id, { bought: false, boughtAt: '' });
+  // A set with things not ticked yet: ticking the whole set ticks them all (after asking).
+  const parts = partsOf(it), left = parts.filter(p => !p.bought).length;
+  if (left && !confirm(`${left} thing${left > 1 ? 's' : ''} in “${it.name}” ${left > 1 ? 'are' : 'is'} not ticked yet. Mark the whole set as bought?`)) return;
+  const fields = { bought: true, boughtAt: today() };
+  if (left) fields.parts = it.parts.map(p => p.bought ? p : { ...p, bought: true, boughtAt: today() });
+  store.update('items', id, fields);
 }
+// One thing in a set. When the last thing is ticked, the set is bought too (and unticking one un-buys it).
+function togglePart(id, pid) {
+  const it = items[id]; if (!it) return;
+  const parts = (it.parts || []).map(p => p.id !== pid ? p : p.bought ? { ...p, bought: false, boughtAt: '' } : { ...p, bought: true, boughtAt: today() });
+  const all = parts.filter(p => p && p.name).every(p => p.bought);
+  store.update('items', id, { parts, bought: all, boughtAt: all ? (it.boughtAt || today()) : '' });
+}
+// Add a thing to a set from the little box under its things.
+function addPart(id, text) {
+  const it = items[id]; if (!it) return;
+  const { name, price, link } = readLine(text);
+  if (!name) return;
+  store.update('items', id, { parts: [...(it.parts || []), { id: partId(), name, price, link, bought: false, boughtAt: '' }] });
+}
+const openSets = new Set();   // which sets are opened up on this screen
 
 /* ───────── clicks ───────── */
 $('#viewChips').onclick = e => {
@@ -275,26 +405,38 @@ $('#catChips').onclick = e => { const b = e.target.closest('[data-cat]'); if (b)
 $('#search').oninput = e => { q = e.target.value.trim().toLowerCase(); draw(); };
 $('#sections').addEventListener('click', e => {
   const li = e.target.closest('.item'); if (!li || e.target.closest('a')) return;
-  if (e.target.closest('.check')) toggleBought(li.dataset.id);
-  else if (e.target.closest('.txt')) openEditor(li.dataset.id);
+  const id = li.dataset.id, part = e.target.closest('.part'), tog = e.target.closest('[data-toggle]');
+  if (tog) { if (openSets.has(id)) openSets.delete(id); else openSets.add(id); draw(); return; }
+  if (part) { if (e.target.closest('.check')) togglePart(id, part.dataset.pid); return; }
+  if (e.target.closest('.partadd')) return;          // typing a new thing, not opening the editor
+  if (e.target.closest('.check')) toggleBought(id);
+  else if (e.target.closest('.txt')) openEditor(id);
 });
 $('#sections').addEventListener('keydown', e => {
-  if ((e.key === ' ' || e.key === 'Enter') && e.target.matches('.check')) { e.preventDefault(); toggleBought(e.target.closest('.item').dataset.id); }
+  if ((e.key === ' ' || e.key === 'Enter') && e.target.matches('.check')) {
+    e.preventDefault();
+    const part = e.target.closest('.part'), id = e.target.closest('.item').dataset.id;
+    if (part) togglePart(id, part.dataset.pid); else toggleBought(id);
+  }
+});
+$('#sections').addEventListener('submit', e => {
+  const f = e.target.closest('.partadd'); if (!f) return;
+  e.preventDefault();
+  const input = f.querySelector('input');
+  addPart(f.dataset.set, input.value);
+  input.value = '';
 });
 
 /* ───────── adding ───────── */
 $('#newPrio').innerHTML = PRIOS.map(p => `<option value="${p.id}"${p.id === 'want' ? ' selected' : ''}>${p.emoji} ${p.name}</option>`).join('');
 async function addItem() {
-  let name = $('#newName').value.trim();
-  if (!name) return;
-  // A price on the end, like "Paint 450 kr" or "Stroller ~6000kr", is taken off the name and saved as the price.
-  let price = 0;
-  const m = name.match(/\s+[~≈ca.]*\s*(\d[\d\s.]*)\s*(kr|nok|,-)\s*$/i);
-  if (m) { price = Number(m[1].replace(/[\s.]/g, '')) || 0; name = name.slice(0, m.index).trim() || name; }
+  if (!$('#newName').value.trim()) return;
+  // A price on the end ("Paint 450 kr", "Stroller ~6000kr") and a pasted web address are picked out.
+  const { name, price, link } = readLine($('#newName').value);
   $('#newName').value = '';
   await store.add('items', {
     name, notes: '', cat: guessCat(name), prio: $('#newPrio').value, price,
-    where: '', link: '', for: '', project: project || '', bought: false,
+    where: '', link, for: '', project: project || '', bought: false,
   });
   view = 'open'; draw();
   $('#newName').focus();
@@ -336,21 +478,63 @@ function openEditor(id) {
   form.price.value = Number(it.price) > 0 ? it.price : '';
   form.where.value = it.where || '';
   form.link.value = it.link || '';
-  // Projects to pick from: the ones not done yet, plus this thing's own project even if it's done.
-  const list = Family.entries(projects).filter(([pid, p]) => p.status !== 'done' || pid === it.project);
-  form.project.innerHTML = `<option value="">(none)</option>` + list.map(([pid, p]) => `<option value="${esc(pid)}">${esc(p.title)}</option>`).join('');
-  form.project.value = it.project && projects[it.project] ? it.project : '';
+  fillProjects(it);
   form.notes.value = it.notes || '';
   form.bought.checked = !!it.bought;
+  $('#peList').innerHTML = '';
+  partsOf(it).forEach(addPartRow);
+  showSetHint();
   $('#addedBy').textContent = it.ts ? `Added by ${it.by || 'someone'} on ${nice(isoDay(new Date(it.ts)))}` : '';
   if (!dlg.open) dlg.showModal();
 }
+// The edit box's project choice: the ones not done yet, plus this thing's own project even if it's done.
+function fillProjects(it) {
+  const list = Family.entries(projects).filter(([pid, p]) => p.status !== 'done' || pid === it.project);
+  form.project.innerHTML = `<option value="">(none)</option>` + list.map(([pid, p]) => `<option value="${esc(pid)}">${esc(p.title)}</option>`).join('');
+  form.project.value = it.project && projects[it.project] ? it.project : '';
+}
+
+// One row in the edit box's "Things in this set": bought tick, name, price, link, remove.
+function addPartRow(p = {}) {
+  const row = document.createElement('div');
+  row.className = 'pe';
+  row.dataset.pid = p.id || partId();
+  row.dataset.boughtAt = p.boughtAt || '';
+  row.innerHTML = `<input type="checkbox" title="Bought"${p.bought ? ' checked' : ''}>
+    <input class="field pname" placeholder="e.g. Adjustable bench" maxlength="120" value="${esc(p.name || '')}">
+    <input class="field pprice" type="number" min="0" step="1" inputmode="numeric" placeholder="kr" value="${Number(p.price) > 0 ? esc(p.price) : ''}">
+    <button class="del" type="button" title="Remove">✕</button>
+    <input class="field plink" type="url" placeholder="Link (https://…)" value="${esc(p.link || '')}">`;
+  row.querySelector('.del').onclick = () => { row.remove(); showSetHint(); };
+  row.querySelector('.pprice').oninput = showSetHint;
+  $('#peList').appendChild(row);
+  return row;
+}
+// The things as they are in the edit box right now.
+function partsInForm() {
+  return [...$('#peList').children].map(row => {
+    const bought = row.querySelector('input[type=checkbox]').checked;
+    return { id: row.dataset.pid, name: row.querySelector('.pname').value.trim(),
+      price: Math.max(0, Number(row.querySelector('.pprice').value) || 0), link: row.querySelector('.plink').value.trim(),
+      bought, boughtAt: bought ? (row.dataset.boughtAt || today()) : '' };
+  }).filter(p => p.name);
+}
+function showSetHint() {
+  const parts = partsInForm();
+  $('#setPriceHint').textContent = priced(parts) ? `For a set, the price is what its things add up to: about ${kr(sumOf(parts))}.` : '';
+}
+$('#peAdd').onclick = () => addPartRow().querySelector('.pname').focus();
+
 // Saving happens when the Save button submits the form (Cancel and the Esc key just close it).
 form.addEventListener('submit', e => {
   if (e.submitter?.value !== 'save' || !editing) return;
   const it = items[editing] || {};
-  const bought = form.bought.checked;
+  const parts = partsInForm();
+  // Bought: the tick in the box. A set whose things were all just ticked here counts as bought too.
+  const allGot = parts.length > 0 && parts.every(p => p.bought);
+  const bought = form.bought.checked || (allGot && !it.bought);
   store.update('items', editing, {
+    parts,
     name: form.name.value.trim() || it.name,
     cat: form.cat.value, prio: form.prio.value, for: form.for.value,
     price: Math.max(0, Number(form.price.value) || 0),
@@ -382,7 +566,11 @@ store.watch('items', v => {
   const m = location.hash.match(/(?:^#|&)id=([^&]+)/);
   if (m && !openedFromLink && items[decodeURIComponent(m[1])]) { openedFromLink = true; openEditor(decodeURIComponent(m[1])); }
 });
-projStore.watch('projects', v => { projects = v; draw(); });
+projStore.watch('projects', v => {
+  projects = v; draw();
+  // The projects can arrive after the edit box opened: fill its choice in again (keeping what's picked).
+  if (editing && items[editing]) { const picked = form.project.value; fillProjects(items[editing]); if (picked) form.project.value = picked; }
+});
 </script>
 </body>
 </html>

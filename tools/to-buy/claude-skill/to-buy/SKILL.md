@@ -26,6 +26,7 @@ If the Supabase connector isn't available or the save fails, say it was NOT save
 | `link` | a full `https://` address, if he gives one | `''` |
 | `for` | `''` (everyone / the house), `Mitch`, `Ellie` or `baby` | `''` |
 | `project` | id of a project on the Projects page, if it's for one | `''` |
+| `parts` | only for a SET of things (see below): a list of `{id, name, price, link, bought, boughtAt}` | leave it out |
 | `bought` | `false`, or `true` once bought | `false` |
 | `boughtAt` | `'YYYY-MM-DD'` once bought, else `''` | `''` |
 | `ts` | milliseconds since 1970 (the page sorts by it) | now |
@@ -86,3 +87,41 @@ If he says what it cost when he bought it, save that in `price` too. Delete a ro
 ## Listing
 
 When he asks what's on the list, give the ones not bought, grouped by how soon (need soon, would like, someday), with prices where known and a rough total.
+
+## Sets of things
+
+One row can be a set made of several things, like "Home gym stuff" with a bench, kettlebells and mats.
+The things live in `parts`, each `{id, name, price, link, bought, boughtAt}`: `id` is any short random text,
+`price` is kr (`0` if not known). The page shows the set's price as its things added up, ticks each thing
+on its own, and counts the set as bought once every thing in it is.
+
+When he says "add X to the home gym stuff" (or names a set that exists), add a thing to that row instead of
+a new row. If he asks for a new set ("start a list for home gym stuff: bench, kettlebell 650 kr, mats"),
+insert one row with the things in `parts` and `price` 0.
+
+Add a thing to a set:
+
+```sql
+update public.family_items
+set data = jsonb_set(data, '{parts}', coalesce(data->'parts', '[]'::jsonb) || jsonb_build_array(jsonb_build_object(
+  'id', substr(md5(random()::text), 1, 7), 'name', 'Kettlebell 16 kg', 'price', 650,
+  'link', 'https://…', 'bought', false, 'boughtAt', '')))
+where tool = 'to-buy' and collection = 'items' and id = '<id>'
+returning data;
+```
+
+Tick one thing as bought (find its `id` in `data->'parts'` first). If that was the last one not bought,
+also set the row's own `bought` to `true` and `boughtAt` to today, as in "Bought, changed or removed".
+
+```sql
+update public.family_items
+set data = jsonb_set(data, '{parts}', (
+  select jsonb_agg(case when p->>'id' = '<part id>'
+    then p || jsonb_build_object('bought', true, 'boughtAt', to_char(now() at time zone 'Europe/Oslo', 'YYYY-MM-DD'))
+    else p end order by n)
+  from jsonb_array_elements(data->'parts') with ordinality as t(p, n)))
+where tool = 'to-buy' and collection = 'items' and id = '<id>'
+returning data;
+```
+
+When listing, show a set as one line with how many of its things are bought and what's left to pay.
