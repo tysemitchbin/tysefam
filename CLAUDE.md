@@ -113,9 +113,17 @@ code readable and commented for a non-expert.
   nutrition.js. The Cost group is the kr band (under 100, 100–200 … over 500), or `priceNok` if someone typed
   the real cost. **Update its PRICES table now and then.** Real prices from grocery receipts win over that table:
   the claude.ai skill `tools/cookbook/claude-skill/grocery-receipt/SKILL.md` reads receipt photos and upserts rows into
-  collection `prices` (id = short slug of the thing, `{name, words, kr, qty, unit: g|kg|ml|dl|l|pcs, store, date, line,
-  guessed}`; keep those names). `Cook.setReceiptPrices()` hooks each row onto the table row its first known word lands
+  collection `prices` (id = short slug of the thing + `--` + shop slug, `{name, words, kr, qty, unit: g|kg|ml|dl|l|pcs,
+  store, date, line, guessed}`; keep those names). One row per food PER SHOP: the trigger in
+  `supabase/cookbook-prices.sql` appends the shop to any new id, so receipt skills that send a bare slug still work.
+  `Cook.setReceiptPrices()` hooks each row onto the table row its first known word lands
   on and scales that row's prices; the newest receipt wins; the cost box marks them 🧾.
+  The 🏷️ Prices tab (`#prices`, `shops.js`: `Cook.shopCompare`) groups rows by their first word, compares shops per
+  kg/l/piece and shows which shop wins per aisle; prices can be typed in there too (`typed: true`). The shopping list
+  shows "cheapest at …" when two shops are compared and one is 5%+ cheaper (`Cook.cheapestFor`).
+  Shopping ticks (`shop`) remember the planned dinners they were bought for (`plans`); `Cook.tickCovers` /
+  `Cook.tidyShop` in `shopping.js` make a thing come back when a newer dinner needs it, drop ticks once their
+  dinners are past, and drop ticked `shopExtra` 12 h after `checkedTs`. Both the Cookbook and the home tile use them.
   `timing.js` (`Cook.estimate`) works
   out a realistic time from the ingredients and steps (knife work, batches, water boiling, oven heating,
   caramelising…); the page shows the family's own logged times first, else that estimate × a "kitchen

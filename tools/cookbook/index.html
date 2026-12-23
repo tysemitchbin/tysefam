@@ -14,6 +14,8 @@
                           also #b=fav, #b=recent, #b=hp, #b=hf, #b=tag:Quick)
        #r=<id>            one recipe, with "when we make it" stats
        #cal=2026-11       the cooking calendar: what we made each day
+       #shop              the shopping list from the planned dinners
+       #prices            🏷️ which shop is cheapest for each food (shops.js)
 
      Add a recipe by pasting either
        • a link to a recipe page  → the `recipes` edge function (supabase/functions/recipes/)
@@ -39,8 +41,14 @@
              Dinners are what the insights, goals and the plan count; breakfasts and lunches are extra.
      settings → 'targets': { protein, fiber }   our goals per dinner per person (📊 Insights)
      prices → real prices from grocery receipts, saved by the grocery-receipt Claude skill
-              (claude-skill/grocery-receipt/SKILL.md): { name, words, kr, qty, unit, store, date, line };
-              prices.js uses them before its table of typical prices (🧾 in the cost box)
+              (claude-skill/grocery-receipt/SKILL.md): { name, words, kr, qty, unit, store, date, line },
+              or typed in on the 🏷️ Prices tab (typed: true). One row per food PER SHOP: the id ends in
+              the shop ("egg-24--kiwi"; a database trigger adds it, see supabase/cookbook-prices.sql).
+              prices.js uses the newest before its table of typical prices (🧾 in the cost box);
+              shops.js compares the shops.
+     shop → shopping-list ticks, one per thing: { checked, by, ts, plans: [planned dinners it was bought for] }
+            (they reset themselves: see "ticks that reset themselves" in shopping.js)
+     shopExtra → things we added to the shopping list: { text, checked, checkedTs }
      A recipe can also have proteinG / fiberG / kcal (per serving) typed in; otherwise nutrition.js estimates them.
      Times: what the recipe says is kept, but what we SHOW is realistic: your own logged times for
      that recipe, or else our estimate (timing.js) adjusted by how your logged cooks compare with it.
@@ -65,7 +73,7 @@ textarea.field{width:100%;resize:vertical;line-height:1.4;}
 .linkbtn{border:none;background:none;color:var(--meadow-deep);font-weight:800;text-decoration:underline;padding:4px;}
 
 /* tabs under the title */
-.tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:-6px 0 14px;background:#fff;border:2px solid var(--line);border-radius:18px;padding:4px;}
+.tabs{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:-6px 0 14px;background:#fff;border:2px solid var(--line);border-radius:18px;padding:4px;}
 .tab{display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 2px;border-radius:14px;font-weight:800;font-size:.78rem;text-decoration:none;color:var(--forest);}
 .tab span{font-size:1.25rem;line-height:1.2;}
 .tab.on{background:var(--forest);color:#fff;}
@@ -279,6 +287,30 @@ a.fact:hover{filter:brightness(.95);}
 .shopbar{display:flex;gap:10px;align-items:center;margin-top:10px;font-weight:800;font-size:.85rem;color:var(--ink-soft);}
 .shopbar .bar{flex:1;height:10px;border-radius:999px;background:#eef0e8;overflow:hidden;}
 .shopbar .bar div{height:100%;background:var(--meadow);}
+.mini.again{background:#fff1d6;color:#9a5b00;}
+/* "cheapest at" tag on the shopping list, and the shop chips on the Prices tab */
+.cheap{display:inline-flex;align-items:center;gap:4px;font-size:.7rem;font-weight:800;padding:2px 7px;border-radius:999px;background:#e8f5e2;color:var(--meadow-deep);white-space:nowrap;}
+.sdot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none;}
+.pchips{display:flex;flex-wrap:wrap;gap:5px;}
+.pchip{display:inline-flex;align-items:center;gap:5px;border:2px solid var(--line);border-radius:999px;padding:3px 9px;font-size:.8rem;font-weight:800;color:var(--ink);background:#fff;white-space:nowrap;}
+.pchip.win{border-color:var(--meadow);background:#eef8ea;color:var(--forest);}
+.pchip .pct{color:var(--peach-deep);font-weight:800;}
+.pchip.old{opacity:.55;}
+.pfood{border-bottom:1px dashed var(--line);padding:8px 2px;}
+.pfood:last-child{border-bottom:none;}
+.pfood summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;}
+.pfood summary::-webkit-details-marker{display:none;}
+.pfood .pn{font-weight:800;color:var(--forest);min-width:110px;flex:0 0 auto;}
+.prow{display:flex;gap:8px;align-items:center;font-size:.85rem;padding:5px 0 0 4px;color:var(--ink);}
+.prow .pt{flex:1;min-width:0;line-height:1.35;}
+.prow small{color:var(--ink-soft);font-weight:700;}
+.pwin{margin:6px 0;line-height:1.5;}
+.pwin b{color:var(--forest);}
+.padd-form{display:grid;grid-template-columns:2fr 1.4fr;gap:8px;margin-top:10px;}
+.padd-form .amt{display:flex;gap:6px;}
+.padd-form .amt .field{min-width:0;}
+.padd-form label{display:flex;flex-direction:column;gap:3px;font-size:.8rem;font-weight:800;color:var(--ink-soft);}
+@media(max-width:520px){.padd-form{grid-template-columns:1fr;}.tab{font-size:.68rem;}.tab span{font-size:1.1rem;}}
 .tb-note{font-size:.8rem;color:var(--ink-soft);font-weight:600;flex-basis:100%;}
 .who-line{font-size:.82rem;color:var(--ink-soft);font-weight:700;}
 .logrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;padding:10px;background:#eef6ea;border-radius:12px;font-weight:700;}
@@ -387,6 +419,7 @@ dialog .field{width:100%;}
     <a class="tab" id="tabShelf" href="#"><span>📚</span>Recipes</a>
     <a class="tab" id="tabPlan" href="#plan"><span>🗓️</span>Plan</a>
     <a class="tab" id="tabShop" href="#shop"><span>🛒</span>Shopping</a>
+    <a class="tab" id="tabPrices" href="#prices"><span>🏷️</span>Prices</a>
     <a class="tab" id="tabCal" href="#cal"><span>📅</span>Log</a>
     <a class="tab" id="tabIns" href="#ins"><span>📊</span>Insights</a>
   </nav>
@@ -422,6 +455,9 @@ dialog .field{width:100%;}
 
   <!-- ───── insights (filled in by showInsights) ───── -->
   <section id="insView" hidden></section>
+
+  <!-- ───── which shop is cheapest (filled in by showPrices) ───── -->
+  <section id="pricesView" hidden></section>
 </main>
 
 <!-- ───── add / edit a recipe ───── -->
@@ -562,7 +598,8 @@ dialog .field{width:100%;}
 <script src="timing.js"></script>
 <script src="prices.js"></script>
 <script src="nutrition.js"></script>
-<script src="shopping.js"></script>
+<script src="shopping.js?v=2026-12-23"></script>
+<script src="shops.js"></script>
 <script>
 const TOOL_ID = 'cookbook';
 const store = Family.store(TOOL_ID);
@@ -1873,14 +1910,16 @@ function shopDays(range) {
   if (range === 'nextweek') { const m = addDays(mondayOf(today), 7); return [m, addDays(m, 6), 'Next week']; }
   return [today, addDays(today, 6), 'Next 7 days'];
 }
-const shopId = key => 'i_' + key.toLowerCase().replace(/[^a-z0-9æøåäöü]+/g, '-').slice(0, 80);
+const shopId = Cook.shopId;      // shopping.js: the id a ticked thing is saved under
 function buildShop(range) {
   const [from, to] = shopDays(range);
-  const entries = Object.values(plans).filter(p => p.date >= from && p.date <= to).sort((a, b) => a.date.localeCompare(b.date));
+  const found = Object.entries(plans).filter(([, p]) => p.date >= from && p.date <= to).sort((a, b) => a[1].date.localeCompare(b[1].date));
+  const entries = found.map(([, p]) => p);
   const items = [];
-  for (const p of entries) {
-    if (p.kind === 'recipe' && recipes[p.recipeId]) items.push({ recipe: recipes[p.recipeId], factor: 1 });
-    else if (p.kind === 'quick') items.push({ name: p.name, emoji: p.emoji });
+  // Each item remembers which planned dinner it's for (`plan`), so a tick knows what it was bought for.
+  for (const [plan, p] of found) {
+    if (p.kind === 'recipe' && recipes[p.recipeId]) items.push({ recipe: recipes[p.recipeId], factor: 1, plan });
+    else if (p.kind === 'quick') items.push({ name: p.name, emoji: p.emoji, plan });
   }
   return { entries, aisles: Cook.shoppingList(items) };
 }
@@ -1892,11 +1931,20 @@ function showShop(range) {
   const box = $('#shopView');
   const [from, to, label] = shopDays(range);
   const { entries, aisles } = buildShop(range);
+  // Old ticks and bought extras are tidied away first (see "ticks that reset themselves" in shopping.js).
+  Cook.tidyShop(store, shopTicks, shopExtra, plans, todayKey());
   const extras = Object.entries(shopExtra).sort((a, b) => (a[1].ts || 0) - (b[1].ts || 0));
-  const ticked = key => !!shopTicks[shopId(key)];
+  const needFor = {};      // item key → the planned dinners (ids) on this list that need it
+  aisles.forEach(a => a.items.forEach(it => { needFor[it.key] = it.plans || []; }));
+  // Ticked = ticked for every dinner on this list that needs it. A tick from an earlier trip
+  // doesn't count for a dinner planned since, so the thing shows up again.
+  const ticked = key => Cook.tickCovers(shopTicks[shopId(key)], needFor[key], plans);
+  const again = key => !!shopTicks[shopId(key)] && !ticked(key);
   const row = (it, aisle) => `<button type="button" class="sitem${ticked(it.key) ? ' got' : ''}" data-tick-item="${esc(it.key)}">
       <span class="check${ticked(it.key) ? ' done' : ''}"></span>
       <span class="st">${it.emoji ? it.emoji + ' ' : ''}${it.amount ? `<b>${esc(it.amount)}</b> ` : ''}${esc(it.name)}
+        ${again(it.key) ? ' <span class="mini again" title="Ticked on an earlier trip, but a dinner planned since needs it too">↻ needed again</span>' : ''}
+        ${aisle !== 'ready' && aisle !== 'pantry' ? cheapTag(it.name) : ''}
         ${it.from && it.from.length && aisle !== 'ready' ? `<small>${esc(it.from.map(f => f.split(/\s+(?:with|med)\s+/i)[0]).join(', '))}</small>` : ''}</span></button>`;
   const main = aisles.filter(a => a.id !== 'pantry'), pantry = aisles.find(a => a.id === 'pantry');
   const total = aisles.reduce((s, a) => s + a.items.length, 0) - (pantry ? pantry.items.length : 0) + extras.length;
@@ -1912,6 +1960,8 @@ function showShop(range) {
         <button class="btn ghost sm" id="shopCopy">📋 Copy / share list</button>
         <button class="btn ghost sm" id="shopClear">🧹 Clear ticks</button>
       </div>
+      <p class="tb-note" style="margin:8px 0 0">Ticks reset themselves: a thing comes back when a newly planned dinner needs it again, and
+        ticks go once their dinners are eaten. Things you added drop off 12 hours after you tick them.</p>
     </div>
     ${extras.length ? `<div class="card aisle"><h3>📝 Added by us</h3>${extras.map(([id, x]) => `
       <div class="sitem-row"><button type="button" class="sitem${x.checked ? ' got' : ''}" data-tick-extra="${esc(id)}"><span class="check${x.checked ? ' done' : ''}"></span>
@@ -1924,10 +1974,15 @@ function showShop(range) {
   const pantryBox = box.querySelector('details.pantry');
   if (pantryBox) pantryBox.addEventListener('toggle', () => { pantryOpen = pantryBox.open; });
   box.querySelectorAll('[data-tick-item]').forEach(b => b.onclick = () => {
-    const id = shopId(b.dataset.tickItem);
-    if (shopTicks[id]) store.remove('shop', id); else store.set('shop', id, { checked: true, by: Family.me(), ts: Date.now() });
+    const key = b.dataset.tickItem, id = shopId(key);
+    if (ticked(key)) store.remove('shop', id);
+    else store.set('shop', id, Cook.newTick(needFor[key]));     // remembers which dinners it's bought for
   });
-  box.querySelectorAll('[data-tick-extra]').forEach(b => b.onclick = () => store.update('shopExtra', b.dataset.tickExtra, { checked: !shopExtra[b.dataset.tickExtra].checked }));
+  // checkedTs: when it was ticked, so it can disappear 12 hours later (it's been bought).
+  box.querySelectorAll('[data-tick-extra]').forEach(b => b.onclick = () => {
+    const on = !shopExtra[b.dataset.tickExtra].checked;
+    store.update('shopExtra', b.dataset.tickExtra, { checked: on, checkedTs: on ? Date.now() : null });
+  });
   box.querySelectorAll('[data-del-extra]').forEach(b => b.onclick = () => store.remove('shopExtra', b.dataset.delExtra));
   box.querySelector('#shopAddForm').onsubmit = ev => {
     ev.preventDefault();
@@ -2194,27 +2249,174 @@ function wireGoals() {
   };
 }
 
+/* ───────── 🏷️ prices: which shop is cheapest ─────────
+   Every price we have (receipts sent to Claude, and prices typed in here) compared per kilo,
+   litre or piece; the working-out is in shops.js. The page is built once, then only the summary
+   and the list are redrawn, so a half-typed price or search isn't wiped when new prices arrive. */
+let priceRows = [];      // [{ id, name, words, kr, qty, unit, store, date, … }] (collection prices)
+let shopData = { foods: [], shops: [] };
+let priceQ = '';         // what's typed in the search box
+const SHOP_DEFAULTS = ['Kiwi', 'Rema 1000', 'Avocado Dagligvare', 'Obs', 'Meny', 'Coop Extra', 'Bunnpris'];
+const shopChip = (s, per, win) => `<span class="pchip${win ? ' win' : ''}${s.old ? ' old' : ''}" title="${esc(s.x.name || '')}, ${esc(s.x.date ? fmtDay(s.x.date) : '')}${s.old ? ' (over half a year old)' : ''}">
+    <span class="sdot" style="background:${Cook.shopColor(s.shop)}"></span>${esc(Cook.shortShop(s.shop))} ${esc(Cook.unitText(s.kr, per))}${win ? ' ✓' : s.pct ? ` <span class="pct">+${s.pct}%</span>` : ''}</span>`;
+// The little "💰 Avocado" tag on the shopping list.
+function cheapTag(name) {
+  const f = Cook.cheapestFor(name);
+  if (!f) return '';
+  const s = f.shops[0];
+  return ` <span class="cheap" title="${esc(f.name)}: ${esc(Cook.unitText(s.kr, f.per))} at ${esc(s.shop)}, ${f.shops[1].pct}% less than ${esc(Cook.shortShop(f.shops[1].shop))}"><span class="sdot" style="background:${Cook.shopColor(s.shop)}"></span>cheapest at ${esc(Cook.shortShop(s.shop))}</span>`;
+}
+const AISLE_INFO = id => { const a = (Cook.AISLES || []).find(x => x[0] === id); return id === 'pantry' ? ['🧂', 'Cupboard'] : a ? [a[1], a[2]] : ['🛒', 'Other']; };
+
+function showPrices() {
+  const box = $('#pricesView');
+  if (!box.dataset.built) {
+    box.dataset.built = '1';
+    box.innerHTML = `
+      <div class="card"><h3>🏷️ Which shop is cheapest?</h3><div id="pSummary"></div>
+        <p class="tb-note" style="margin-top:8px">Prices come from the receipts you send Claude (🧾) and ones you type in below (✍️).
+          They're compared per kilo, litre or piece, so pack sizes don't matter. Each shop keeps its own newest price.</p></div>
+      <details class="card" id="pAddBox"><summary style="cursor:pointer"><h3 style="display:inline">➕ Add a price you saw</h3> <span class="mini">no receipt needed</span></summary>
+        <form class="padd-form" id="pAdd" autocomplete="off">
+          <label>What<input class="field" name="food" list="pFoods" required maxlength="60" placeholder="Avocado, kjøttdeig…"></label>
+          <label>Shop<input class="field" name="store" list="pShops" required maxlength="40" placeholder="Kiwi"></label>
+          <label>Price (kr)<input class="field" name="kr" type="number" step="0.01" min="0.01" required placeholder="24.90"></label>
+          <label>For<span class="amt"><input class="field" name="qty" type="number" step="any" min="0.001" value="1" required>
+            <select class="field" name="unit"><option value="pcs">each</option><option value="kg">kg</option><option value="g">g</option>
+              <option value="l">l</option><option value="dl">dl</option><option value="ml">ml</option></select></span></label>
+          <div class="acts" style="grid-column:1/-1;margin:0"><button class="btn">Save price</button><span class="msg" id="pAddMsg"></span></div>
+        </form>
+        <datalist id="pFoods"></datalist><datalist id="pShops"></datalist>
+      </details>
+      <div class="searchrow"><input id="pq" placeholder="🔍 Search foods" autocomplete="off"></div>
+      <div id="pList"></div>`;
+    $('#pq').oninput = () => { priceQ = $('#pq').value; drawPriceList(); };
+    try { const last = localStorage.getItem('cookbook:lastShop'); if (last) $('#pAdd').store.value = last; } catch (e) { /* private window */ }
+    $('#pAdd').onsubmit = savePrice;
+  }
+  $('#pq').value = priceQ;
+  $('#pFoods').innerHTML = shopData.foods.map(f => `<option value="${esc(f.name)}">`).join('');
+  $('#pShops').innerHTML = [...new Set([...SHOP_DEFAULTS, ...shopData.shops])].map(s => `<option value="${esc(s)}">`).join('');
+  drawPriceSummary();
+  drawPriceList();
+}
+
+// The top card: where each shop wins, per part of the shop.
+function drawPriceSummary() {
+  const foods = shopData.foods, compared = foods.filter(f => f.compared);
+  const count = {};
+  priceRows.forEach(x => { if (x.store) count[x.store] = (count[x.store] || 0) + 1; });
+  const have = Object.entries(count).sort((a, b) => b[1] - a[1]);
+  const haveLine = `<p class="tb-note">Prices so far: ${have.map(([s, n]) => `<span class="sdot" style="background:${Cook.shopColor(s)}"></span> ${esc(Cook.shortShop(s))} ${n}`).join(' · ') || 'none yet'}
+    ${count.Kiwi ? '' : ' · Kiwi 0'}</p>`;
+  if (!compared.length) {
+    $('#pSummary').innerHTML = `<p class="statline">No food has prices from two shops yet, so there's nothing to compare. Send Claude a
+      receipt from another shop, or add a price you see on the shelf below, and the winners show up here.</p>${haveLine}`;
+    return;
+  }
+  // Wins per shop, overall and per part of the shop.
+  const wins = {}, byAisle = {};
+  compared.forEach(f => {
+    const w = f.shops[0].shop;
+    (wins[w] = wins[w] || []).push(f);
+    const a = byAisle[f.aisle] = byAisle[f.aisle] || {};
+    (a[w] = a[w] || []).push(f);
+  });
+  const shopWins = Object.entries(wins).sort((a, b) => b[1].length - a[1].length);
+  // On average, how much dearer the other shops are than the winner, for the foods it wins.
+  const avgPct = list => Math.round(list.reduce((s, f) => s + f.shops[1].pct, 0) / list.length);
+  const aisleOrder = (Cook.AISLES || []).map(a => a[0]);
+  $('#pSummary').innerHTML = `
+    <p class="statline">${compared.length} food${compared.length === 1 ? '' : 's'} with prices from more than one shop:</p>
+    ${shopWins.map(([s, list]) => `<p class="pwin"><span class="sdot" style="background:${Cook.shopColor(s)}"></span> <b>${esc(Cook.shortShop(s))}</b>
+      is cheapest for <b>${list.length}</b>: ${esc(list.map(f => f.name.toLowerCase()).join(', '))}
+      <span class="mini">about ${avgPct(list)}% less</span></p>`).join('')}
+    <div style="margin-top:8px">${Object.keys(byAisle).sort((a, b) => aisleOrder.indexOf(a) - aisleOrder.indexOf(b)).map(id => {
+      const [em, label] = AISLE_INFO(id);
+      const parts = Object.entries(byAisle[id]).sort((a, b) => b[1].length - a[1].length);
+      const n = parts.reduce((s, [, l]) => s + l.length, 0);
+      return `<p class="pwin">${em} <b>${esc(label)}:</b> ${parts.map(([s, l]) => `${esc(Cook.shortShop(s))} ${l.length} of ${n}`).join(' · ')}</p>`;
+    }).join('')}</div>
+    ${haveLine}`;
+}
+
+// The list of foods, by part of the shop. Tap a food to see every price behind it.
+function drawPriceList() {
+  const q = priceQ.trim().toLowerCase();
+  const foods = shopData.foods.filter(f => !q || f.words.some(w => w.includes(q)) || f.rows.some(x => (x.name || '').toLowerCase().includes(q)));
+  if (!foods.length) {
+    $('#pList').innerHTML = `<div class="card"><div class="empty"><span class="big">🏷️</span>${q ? 'No prices match that.' : 'No prices yet. Send Claude a grocery receipt, or add a price above.'}</div></div>`;
+    return;
+  }
+  const groups = {};
+  foods.forEach(f => (groups[f.aisle] = groups[f.aisle] || []).push(f));
+  const order = (Cook.AISLES || []).map(a => a[0]);
+  // Compared foods first in each part of the shop.
+  const food = f => `<details class="pfood"><summary><span class="pn">${esc(f.name)}</span>
+      <span class="pchips">${f.shops.map((s, i) => shopChip(s, f.per, f.compared && i === 0)).join('')}</span></summary>
+      ${f.rows.map(x => `<div class="prow"><span class="sdot" style="background:${Cook.shopColor(x.store)}"></span>
+        <span class="pt">${esc(Cook.shortShop(x.store))} · ${esc(x.name || '')} · ${esc(String(x.kr))} kr for ${esc(String(x.qty || 1))} ${esc(x.unit === 'pcs' ? (+x.qty === 1 ? 'piece' : 'pieces') : x.unit || '')}
+          <small>· ${esc(Cook.unitText(x._kr, x._per))} · ${x.typed ? '✍️ typed in' + (x.by ? ' by ' + esc(x.by) : '') : '🧾 receipt'}${x.date ? ', ' + esc(fmtDay(x.date)) : ''}</small></span>
+        <button class="del" data-del-price="${esc(x.id)}" aria-label="Remove this price">✕</button></div>`).join('')}
+    </details>`;
+  $('#pList').innerHTML = Object.keys(groups).sort((a, b) => order.indexOf(a) - order.indexOf(b)).map(id => {
+    const [em, label] = AISLE_INFO(id);
+    const list = groups[id].sort((a, b) => b.compared - a.compared || a.name.localeCompare(b.name, 'nb'));
+    return `<div class="card aisle"><h3>${em} ${esc(label)}</h3>${list.map(food).join('')}</div>`;
+  }).join('');
+  $('#pList').querySelectorAll('[data-del-price]').forEach(b => b.onclick = () => {
+    const x = priceRows.find(r => r.id === b.dataset.delPrice);
+    if (!x || !confirm(`Remove the price for ${x.name} at ${x.store}? (Recipe costs stop using it too.)`)) return;
+    store.remove('prices', x.id);
+  });
+}
+
+// "Add a price you saw": saved like a receipt price, so recipe costs use it too.
+function savePrice(ev) {
+  ev.preventDefault();
+  const fm = ev.target, name = fm.food.value.trim(), shop = fm.store.value.trim();
+  const kr = +fm.kr.value, qty = +fm.qty.value, unit = fm.unit.value;
+  if (!name || !shop || !(kr > 0) || !(qty > 0)) return;
+  // A food we already have keeps its words, so it's compared with the other shops' prices.
+  const low = name.toLowerCase();
+  const known = shopData.foods.find(f => f.name.toLowerCase() === low) || shopData.foods.find(f => f.words.includes(low));
+  const words = known ? known.words.slice(0, 5) : [low];
+  const id = Cook.shopSlug(name) + '--' + Cook.shopSlug(shop);
+  const before = priceRows.find(r => r.id === id);
+  store.set('prices', id, { name, words, kr, qty, unit, store: shop, date: todayKey(), line: 'typed in', typed: true, ts: Date.now(), by: Family.me() });
+  try { localStorage.setItem('cookbook:lastShop', shop); } catch (e) { /* private window */ }
+  fm.food.value = ''; fm.kr.value = ''; fm.qty.value = '1'; fm.unit.value = 'pcs';
+  $('#pAddMsg').textContent = '';
+  toast(`🏷️ Saved: ${name} at ${Cook.shortShop(shop)}`, () => {
+    if (before) { const b = Object.assign({}, before); delete b.id; store.set('prices', id, b); }
+    else store.remove('prices', id);
+  });
+  fm.food.focus();
+}
+
 /* ───────── which page is showing ───────── */
 let cameFrom = '';       // the page before this one (so a recipe can go back to its book)
 let lastHash = location.hash;
 function route() {
   const h = location.hash;
   const r = h.match(/^#r=(.+)$/), b = h.match(/^#b=(.+)$/), cal = h.match(/^#cal(?:=(\d{4}-\d\d))?$/), ins = h.match(/^#ins(?:=(\w+))?$/);
-  const plan = h.match(/^#plan(?:=([\d-]+))?$/), shop = h.match(/^#shop(?:=([\w-]+))?$/);
-  $('#shelfView').hidden = !!(r || cal || ins || plan || shop);
+  const plan = h.match(/^#plan(?:=([\d-]+))?$/), shop = h.match(/^#shop(?:=([\w-]+))?$/), prices = h === '#prices';
+  $('#shelfView').hidden = !!(r || cal || ins || plan || shop || prices);
   $('#recipeView').hidden = !r;
   $('#calView').hidden = !cal;
   $('#insView').hidden = !ins;
   $('#planView').hidden = !plan;
   $('#shopView').hidden = !shop;
-  $('#tabShelf').classList.toggle('on', !cal && !ins && !plan && !shop);
+  $('#pricesView').hidden = !prices;
+  $('#tabShelf').classList.toggle('on', !cal && !ins && !plan && !shop && !prices);
   $('#tabPlan').classList.toggle('on', !!plan);
   $('#tabShop').classList.toggle('on', !!shop);
+  $('#tabPrices').classList.toggle('on', prices);
   $('#tabCal').classList.toggle('on', !!cal);
   $('#tabIns').classList.toggle('on', !!ins);
   if (!r && wake) setWake(false);
   // The "not logged yet" reminder, on the bookshelf and the dinner log.
-  $('#nudgeSlot').innerHTML = (!r && !b && !ins && !shop && loaded) ? nudge() : '';
+  $('#nudgeSlot').innerHTML = (!r && !b && !ins && !shop && !prices && loaded) ? nudge() : '';
   wireNudge($('#nudgeSlot'));
   if (r) showRecipe(decodeURIComponent(r[1]));
   else if (b) showShelf(b[1]);
@@ -2222,6 +2424,7 @@ function route() {
   else if (ins) showInsights(ins[1]);
   else if (plan) showPlan(plan[1]);
   else if (shop) showShop(shop[1]);
+  else if (prices) showPrices();
   else showShelf('');
 }
 window.addEventListener('hashchange', () => {
@@ -2581,6 +2784,9 @@ store.watch('settings', items => {
 // recipe's cost, so the remembered estimates are thrown away and worked out again.
 store.watch('prices', items => {
   Cook.setReceiptPrices(Object.values(items));
+  // The 🏷️ Prices tab and the "cheapest at" tags on the shopping list (shops.js).
+  priceRows = Object.entries(items).map(([id, x]) => Object.assign({}, x, { id }));
+  shopData = Cook.shopCompare(priceRows);
   priceEstimate = remember(r => Cook.price(r));
   if (quiet()) route();
 });

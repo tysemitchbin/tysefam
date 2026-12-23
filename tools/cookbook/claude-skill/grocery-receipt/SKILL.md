@@ -40,9 +40,12 @@ Save what's on the receipt for ONE item. The website does the maths (kr per kilo
 | `ts` | milliseconds since 1970 | now |
 | `by` | who sent it | `Mitch` |
 
-The row's `id` is a short name for the thing, without brand or store: lower case, æ→ae, ø→o, å→a,
+The row's `id` is a short name for the thing, without brand: lower case, æ→ae, ø→o, å→a,
 anything else that isn't a letter or digit → `-` (`kjottdeig-14`, `lettmelk`, `egg-12`, `rodlok`).
-Buying the same thing again gives the same id, so the row is updated with the newer price.
+The database adds the shop to the end of the id by itself (`egg-12--kiwi`, `egg-12--rema-1000`),
+so every shop keeps its own price and the Cookbook's 🏷️ Prices tab can show which shop is
+cheapest. Buying the same thing at the same shop again updates that shop's price. You can send
+the id with or without the shop: both end up the same.
 
 ### Reading Norwegian receipts
 
@@ -128,9 +131,11 @@ Put text in SQL as single-quoted strings with any `'` doubled. Numbers use a dot
 
 ## Other questions
 
-- **"What do we pay for X?"**: look it up with step 1 and give the price per pack and per kilo or litre,
-  with store and date.
-- **"Remove the X price"** (a wrong reading): delete only that row, filtering on all three keys:
+- **"What do we pay for X?"** or **"Where is X cheapest?"**: look it up with step 1 and give the price
+  per pack and per kilo or litre for each shop, with dates, cheapest first. The 🏷️ Prices tab
+  (https://tysemitchbin.github.io/tysefam/tools/cookbook/#prices) shows the same.
+- **"Remove the X price"** (a wrong reading): delete only that row (its full id from step 1, with
+  the shop at the end), filtering on all three keys:
 
 ```sql
 delete from public.family_items
