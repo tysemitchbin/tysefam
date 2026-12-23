@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Floor Plan</title>
+
+<!-- ════════════════════════════════════════════════════════════════
+     FLOOR PLAN: the house drawn to scale, with furniture you can drag around.
+     The drawing itself (rooms, doors, sizes) is NOT in this file, because the
+     site's code is public. It's in the family database: see CLAUDE.md.
+     Everything is in cm: x from the left, y from the top.
+═════════════════════════════════════════════════════════════════ -->
+
+<link rel="stylesheet" href="../../shared/family.css">
+<style>
+  .wrap { max-width: 1500px; }
+  .page-head { flex-wrap: wrap; margin-bottom: 10px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  .bar select { width: auto; flex: 0 1 auto; padding: 6px 10px; }
+  .gap { flex: 1; }
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+  .cols .card { margin-bottom: 14px; }
+  .plan { padding: 8px; }
+  .scroll { overflow: auto; touch-action: pan-x pan-y; }
+  .tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .key { font-size: .85rem; margin-left: auto; }
+  .key b { color: #1f5fa8; } .key i { color: #b4541f; font-style: normal; font-weight: 700; }
+  svg { display: block; margin: 0 auto; user-select: none; -webkit-user-select: none; }
+  svg text { pointer-events: none; font-family: 'Nunito', system-ui, sans-serif; text-anchor: middle; }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .fields label { font-size: .85rem; font-weight: 700; color: var(--ink-soft); }
+  .fields .field { width: 100%; padding: 8px 10px; }
+  .fields [hidden] { display: none; }
+  .wide { grid-column: 1 / -1; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .card .hint { margin: 10px 0 0; }
+  .thing { cursor: grab; touch-action: none; }
+  .thing.locked { cursor: pointer; }
+  .door { cursor: pointer; }
+  .handle { cursor: nwse-resize; touch-action: none; }
+  #warnings { margin: 0; padding-left: 18px; }
+  #warnings.ok { list-style: none; padding: 0; color: var(--meadow-deep); }
+  @media (max-width: 860px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body data-tool="floor-plan">
+
+<main class="wrap">
+  <div class="page-head">
+    <span class="emoji">📐</span><h1>Floor Plan</h1>
+    <span style="flex:1"></span>
+    <span id="sync" class="badge local">…</span>
+  </div>
+  <div id="empty" class="card empty" hidden><span class="big">📐</span>No floor plans saved yet. Send Claude a drawing and ask for one.</div>
+
+  <div id="main" hidden>
+    <div class="bar">
+      <span class="row" id="floors"></span><span class="gap"></span>
+      <select id="layouts" class="field" aria-label="Layout"></select>
+      <button class="btn sm ghost" id="saveAs">Copy layout</button>
+      <button class="btn sm ghost" id="rename">Rename</button>
+      <button class="btn sm ghost" id="remove">Delete</button>
+      <button class="btn sm ghost" id="undo">Undo</button>
+    </div>
+    <div class="cols">
+      <div class="card plan">
+        <div class="tools">
+          <button class="btn sm ghost" id="zoomOut" aria-label="Zoom out">−</button>
+          <button class="btn sm ghost" id="zoomFit">Fit</button>
+          <button class="btn sm ghost" id="zoomIn" aria-label="Zoom in">+</button>
+          <button class="btn sm ghost" id="showDims">Hide measurements</button>
+          <span class="key">All in cm. <b>Blue</b> = from the drawing, <i>orange</i> = worked out</span>
+        </div>
+        <div class="scroll" id="scroll"><svg id="svg"><g id="base"></g><g id="things"></g><g id="dims" pointer-events="none"></g></svg></div>
+        <p class="hint" id="note"></p>
+      </div>
+      <div>
+        <div class="card"><h3>🛋️ Add furniture</h3>
+          <div class="fields">
+            <label class="wide">Type<select class="field" id="newType"></select></label>
+            <label class="wide">Name<input class="field" id="newName"></label>
+            <label>Width (cm)<input class="field" id="newW" type="number" min="10" max="700"></label>
+            <label>Depth (cm)<input class="field" id="newD" type="number" min="10" max="700"></label>
+            <label id="seatBox" class="wide">Seat depth (cm)<input class="field" id="newS" type="number" min="10" max="700"></label>
+          </div>
+          <button class="btn" id="addNew">Add to plan</button>
+          <p class="hint">Sizes are only suggestions: type your own, then drag it where you want.</p>
+        </div>
+        <div class="card" id="panel"></div>
+        <div class="card"><h3>✅ Check</h3><ul id="warnings"></ul></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="../../site.js"></script>
+<script src="../../shared/family.js"></script>
+<script>
+/* ===== 1. FURNITURE. w = width, d = depth, s = seat/arm depth of an L shape ===== */
+const CATALOG = [
+  { name: 'L couch', shape: 'L', w: 250, d: 160, s: 90, color: '#9fb8d6' },
+  { name: 'Couch', w: 220, d: 90, color: '#9fb8d6' },
+  { name: 'Armchair', w: 80, d: 85, color: '#9fb8d6' },
+  { name: 'Bed 180', w: 180, d: 200, color: '#d9b8c4' },
+  { name: 'Bed 160', w: 160, d: 200, color: '#d9b8c4' },
+  { name: 'Bed 120', w: 120, d: 200, color: '#d9b8c4' },
+  { name: 'Bed 90', w: 90, d: 200, color: '#d9b8c4' },
+  { name: 'Cot', w: 60, d: 120, color: '#d9b8c4' },
+  { name: 'Nightstand', w: 45, d: 40, color: '#cdb58c' },
+  { name: 'Wardrobe', w: 100, d: 60, color: '#cdb58c' },
+  { name: 'Dresser', w: 80, d: 48, color: '#cdb58c' },
+  { name: 'Bookshelf', w: 80, d: 30, color: '#cdb58c' },
+  { name: 'Dining table', w: 140, d: 80, color: '#e0c48a' },
+  { name: 'Round table', shape: 'round', w: 100, d: 100, color: '#e0c48a' },
+  { name: 'Chair', w: 45, d: 50, color: '#e8d6ae' },
+  { name: 'Coffee table', w: 110, d: 60, color: '#e0c48a' },
+  { name: 'Desk', w: 120, d: 60, color: '#e0c48a' },
+  { name: 'TV bench', w: 160, d: 40, color: '#b9b9b9' },
+  { name: 'Rug', shape: 'rug', w: 200, d: 140, color: '#e9dfe9' },
+  { name: 'Something else', w: 60, d: 60, color: '#bcd3b0' }
+];
+
+const make = (name, x, y, rot, extra) =>
+  Object.assign({ shape: 'rect', s: 60, flip: false, lock: false }, CATALOG.find(c => c.name === name), { x, y, rot: rot || 0 }, extra);
+
+/* ===== 2. SAVING (shared by the family, live on every device) =====
+   plans    one per floor: the walls, doors, windows and measurements. See CLAUDE.md for the format.
+            They're in the family database, never in this file, because the site's code is public.
+   layouts  { plan, name, items, swings, saved }: the furniture on one floor. */
+const store = Family.store('floor-plan');
+const $ = id => document.getElementById(id);
+const esc = Family.esc;
+const svg = $('svg');
+let drag = null;             // what's being moved right now
+const copyOf = v => JSON.parse(JSON.stringify(v));
+let plans = {}, layouts = {};
+let P = null;              // the floor being shown
+let planId = '', layoutId = '';
+let sel = null, undos = [];
+
+// What each device was looking at last
+const last = (k, v) => { try { return v === undefined ? localStorage.getItem('floorplan_' + k) || '' : localStorage.setItem('floorplan_' + k, v); } catch (e) { return ''; } };
+const mine = () => Family.entries(layouts).filter(([, l]) => l.plan === planId);
+const fresh = name => ({ plan: planId, name, ts: Date.now(), by: Family.me(), saved: 0, swings: P.doors.map(d => d.swing),
+  items: (P.fixtures || []).map((it, i) => ({ shape: 'rect', s: 60, flip: false, rot: 0, lock: true, color: '#d5dad6', ...it, id: i + 1 })) });
+const plan = () => layouts[layoutId];
+const picked = () => plan().items.find(i => i.id === sel);
+
+const remember = () => { undos.push({ id: layoutId, was: JSON.stringify(plan()) }); if (undos.length > 60) undos.shift(); };
+function save() {
+  plan().saved = Date.now();
+  store.set('layouts', layoutId, plan());
+}
+function openPlan(id) {
+  if (id !== planId) { sel = null; undos = []; }
+  planId = id; P = plans[id]; last('plan', id);
+  openLayout(last('layout_' + id));
+}
+function openLayout(id) {
+  if (!layouts[id] || layouts[id].plan !== planId) id = (mine()[0] || [])[0];
+  if (!id) { id = 'main-' + planId; layouts[id] = fresh('Layout 1'); }   // only saved once something changes
+  if (id !== layoutId) sel = null;
+  layoutId = id; last('layout_' + planId, id);
+  if (!picked()) sel = null;
+  all(); resize();
+}
+
+store.ready.then(() => {
+  const cloud = store.mode === 'cloud';
+  $('sync').className = 'badge ' + (cloud ? 'ok' : 'local');
+  $('sync').textContent = cloud ? '☁️ Synced' : '📴 This device only';
+});
+let loaded = false;           // true once the saved layouts have arrived (they come after the plans)
+function showPlans() {
+  const ids = Object.keys(plans).sort((a, b) => (plans[a].order || 0) - (plans[b].order || 0));
+  $('empty').hidden = !!ids.length; $('main').hidden = !ids.length;
+  if (ids.length && loaded) openPlan(plans[planId] ? planId : plans[last('plan')] ? last('plan') : ids[0]);
+}
+store.watch('plans', list => { if (drag) return; plans = list; showPlans(); });
+store.watch('layouts', incoming => {
+  if (drag) return;
+  // Keep our own copy of a layout if it's newer than the one that just arrived
+  const here = plan(), id = layoutId;
+  layouts = incoming;
+  if (here && here.saved && layouts[id] && layouts[id].saved < here.saved) layouts[id] = here;
+  loaded = true;
+  showPlans();
+});
+
+/* ===== 3. SHAPES AND CHECKS ===== */
+// A thing as one or two simple pieces, turned and moved into place
+function pieces(it) {
+  const a = it.w / 2, b = it.d / 2, box = (x1, y1, x2, y2) => [[x1, y1], [x2, y1], [x2, y2], [x1, y2]];
+  let list = [box(-a, -b, a, b)];
+  if (it.shape === 'L') list = [box(-a, -b, a, -b + it.s), it.flip ? box(a - it.s, -b, a, b) : box(-a, -b, -a + it.s, b)];
+  if (it.shape === 'round') list = [Array.from({ length: 16 }, (_, i) => [a * Math.cos(i * Math.PI / 8), b * Math.sin(i * Math.PI / 8)])];
+  const r = it.rot * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+  return list.map(p => p.map(([x, y]) => [it.x + x * c - y * s, it.y + x * s + y * c]));
+}
+function bounds(it) {
+  const pts = pieces(it).flat(), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  return { l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), b: Math.max(...ys) };
+}
+// Do two pieces overlap by more than 1 cm?
+function hit(p, q) {
+  for (const poly of [p, q]) for (let i = 0; i < poly.length; i++) {
+    const [x1, y1] = poly[i], [x2, y2] = poly[(i + 1) % poly.length], len = Math.hypot(x2 - x1, y2 - y1) || 1;
+    const nx = (y2 - y1) / len, ny = (x1 - x2) / len;
+    const A = p.map(v => v[0] * nx + v[1] * ny), B = q.map(v => v[0] * nx + v[1] * ny);
+    if (Math.min(Math.max(...A), Math.max(...B)) - Math.max(Math.min(...A), Math.min(...B)) < 1) return false;
+  }
+  return true;
+}
+const touching = (a, b) => a.some(p => b.some(q => hit(p, q)));
+const inBox = (x, y, r, m = 0) => x >= r.x - m && x <= r.x + r.w + m && y >= r.y - m && y <= r.y + r.h + m;
+const onFloor = (x, y) => P.rooms.some(r => inBox(x, y, r)) || P.doors.some(r => inBox(x, y, r));
+function inPiece(x, y, p) {
+  let sign = 0;
+  for (let i = 0; i < p.length; i++) {
+    const [x1, y1] = p[i], [x2, y2] = p[(i + 1) % p.length];
+    const c = (x2 - x1) * (y - y1) - (y2 - y1) * (x - x1);
+    if (Math.abs(c) < 1e-6) continue;
+    if (sign && Math.sign(c) !== sign) return false;
+    sign = Math.sign(c);
+  }
+  return true;
+}
+// Things outside the home aren't checked
+const parked = it => {
+  const b = bounds(it), o = P.outer;
+  return !P.hulls.some(h => b.r > h.x - o && b.l < h.x + h.w + o && b.b > h.y - o && b.t < h.y + h.h + o);
+};
+const corners = r => [[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.h], [r.x, r.y + r.h]];
+function inWall(it) {
+  const small = { ...it, w: it.w - 2, d: it.d - 2, s: it.s - 2 };
+  return pieces(small).some(p => {
+    const xs = p.map(v => v[0]), ys = p.map(v => v[1]);
+    if (p.some(v => !onFloor(v[0], v[1]))) return true;
+    for (let x = Math.min(...xs); x <= Math.max(...xs); x += 5)
+      for (let y = Math.min(...ys); y <= Math.max(...ys); y += 5)
+        if (inPiece(x, y, p) && !onFloor(x, y)) return true;
+    return false;
+  });
+}
+// The quarter circle a door sweeps through
+function sweep(d, swing) {
+  if (swing === 4) return null;
+  const flat = d.w > d.h, len = flat ? d.w : d.h, side = swing > 1 ? 1 : -1, end = swing % 2;
+  const pts = [];
+  const hx = flat ? d.x + (end ? d.w : 0) : (side > 0 ? d.x + d.w : d.x);
+  const hy = flat ? (side > 0 ? d.y + d.h : d.y) : d.y + (end ? d.h : 0);
+  for (let i = 0; i <= 8; i++) {
+    const a = i * Math.PI / 16, along = Math.cos(a) * len * (end ? -1 : 1), out = Math.sin(a) * len * side;
+    pts.push(flat ? [hx + along, hy + out] : [hx + out, hy + along]);
+  }
+  return [[hx, hy], ...pts];
+}
+// Door sweep plus 30 cm of standing room on both sides of the opening
+function doorZone(d, swing) {
+  const flat = d.w > d.h, mx = flat ? 0 : 30, my = flat ? 30 : 0;
+  const zone = [[[d.x - mx, d.y - my], [d.x + d.w + mx, d.y - my], [d.x + d.w + mx, d.y + d.h + my], [d.x - mx, d.y + d.h + my]]];
+  const s = sweep(d, swing);
+  return s ? [...zone, s] : zone;
+}
+function check() {
+  const msgs = [], bad = new Set();
+  const list = plan().items.filter(i => i.shape !== 'rug' && !parked(i)), shapes = list.map(pieces);
+  list.forEach((it, i) => {
+    if (inWall(it)) { msgs.push(`${it.name} goes into a wall`); bad.add(it.id); }
+    if ((P.stairs || []).some(s => touching(shapes[i], [corners(s)]))) { msgs.push(`${it.name} is on the stairs`); bad.add(it.id); }
+    P.doors.forEach((d, n) => {
+      if (touching(shapes[i], doorZone(d, plan().swings[n]))) { msgs.push(`${it.name} blocks the ${d.name}`); bad.add(it.id); }
+    });
+    for (let j = i + 1; j < list.length; j++) if (touching(shapes[i], shapes[j])) {
+      msgs.push(`${it.name} overlaps ${list[j].name}`); bad.add(it.id); bad.add(list[j].id);
+    }
+  });
+  return { msgs, bad };
+}
+
+/* ===== 4. DRAWING ===== */
+const rect = (r, fill, m = 0) => `<rect x="${r.x - m}" y="${r.y - m}" width="${r.w + 2 * m}" height="${r.h + 2 * m}" fill="${fill}" shape-rendering="crispEdges"/>`;
+const points = p => p.map(v => v.map(n => n.toFixed(1)).join(',')).join(' ');
+function drawBase() {
+  let h = (P.outside || []).map(o => `<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" fill="#eef1e4"/>
+    <text x="${o.x + o.w * .2}" y="${o.y + 45}" font-size="20" fill="#8b9088">${esc(o.name)}</text>`).join('');
+  h += P.hulls.map(r => rect(r, '#4a4f4a', P.outer)).join('') + P.rooms.map(r => rect(r, '#fff')).join('');
+  for (const s of P.stairs || []) {   // steps across, and an arrow pointing up
+    const n = Math.round(s.h / 25), mx = s.x + s.w / 2;
+    h += rect(s, '#f1efe8') + Array.from({ length: n + 1 }, (_, k) => `<path d="M${s.x} ${s.y + k * s.h / n}h${s.w}" stroke="#a9a596"/>`).join('') +
+      `<path d="M${mx} ${s.y + s.h - 15}V${s.y + 12}m-12 14l12 -14l12 14" fill="none" stroke="#6f6a5c" stroke-width="2"/>`;
+  }
+  h += P.windows.map(w => rect(w, '#a9d8ee')).join('') + P.doors.map(d => rect(d, '#fff')).join('');
+  for (const r of P.rooms) if (r.name) {
+    const x = r.lx ?? r.x + r.w / 2, y = r.ly ?? r.y + r.h / 2;   // lx, ly = where the label goes, if not the middle
+    h += `<text x="${x}" y="${y}" font-size="20" fill="#8b9088">${esc(r.name)}</text><text x="${x}" y="${y + 20}" font-size="16" fill="#a3a79f">${r.w} × ${r.h}</text>`;
+  }
+  P.doors.forEach((d, n) => {
+    if (d.open) return;
+    const s = sweep(d, plan().swings[n]);
+    h += `<g class="door" data-door="${n}">${rect(d, '#f3e3c3')}` +
+      (s ? `<polygon points="${points(s)}" fill="#f3e3c3" fill-opacity=".45" stroke="#b89a5e" stroke-dasharray="5 4"/>` : '') + '</g>';
+  });
+  $('base').innerHTML = h;
+}
+function drawDims() {
+  let h = '';
+  for (const [x1, y1, x2, y2, guess] of P.dims || []) {
+    const flat = y1 === y2, len = Math.round(flat ? x2 - x1 : y2 - y1), c = guess ? '#b4541f' : '#1f5fa8';
+    const x = (x1 + x2) / 2, y = (y1 + y2) / 2, t = 4;
+    const ends = flat ? `M${x1} ${y1 - t}v${2 * t}M${x2} ${y1 - t}v${2 * t}` : `M${x1 - t} ${y1}h${2 * t}M${x1 - t} ${y2}h${2 * t}`;
+    h += `<path d="M${x1} ${y1}L${x2} ${y2}${ends}" stroke="${c}" stroke-width="1.2" fill="none"/>
+      <text x="${x}" y="${y + 5.5}" ${flat ? '' : `transform="rotate(-90 ${x} ${y})"`} font-size="${len < 30 ? 11 : 16}" font-weight="700" fill="${c}" stroke="#fffdf7" stroke-width="4" paint-order="stroke">${len}</text>`;
+  }
+  for (const [x, y, n] of P.thick || []) h += `<text x="${x}" y="${y + 3}" font-size="${n < 15 ? 8 : 11}" font-weight="700" fill="#fff">${n}</text>`;
+  $('dims').innerHTML = h;
+}
+// Free space from the picked thing to the nearest wall or thing, in four directions
+function gaps(it) {
+  const b = bounds(it), mx = (b.l + b.r) / 2, my = (b.t + b.b) / 2;
+  const others = plan().items.filter(o => o.id !== it.id && o.shape !== 'rug').flatMap(pieces);
+  return [[b.l, my, -1, 0], [b.r, my, 1, 0], [mx, b.t, 0, -1], [mx, b.b, 0, 1]].map(([x, y, dx, dy]) => {
+    let n = 0;
+    const free = k => { const px = x + dx * k, py = y + dy * k; return P.rooms.some(r => inBox(px, py, r)) && !(P.stairs || []).some(r => inBox(px, py, r)) && !others.some(p => inPiece(px, py, p)); };
+    while (n < 900 && free(n + 0.5)) n++;
+    if (n < 3) return '';
+    const ex = x + dx * n, ey = y + dy * n;
+    return `<line x1="${x}" y1="${y}" x2="${ex}" y2="${ey}" stroke="#c2562f" stroke-width="1.5" stroke-dasharray="4 3"/>
+      <text x="${(x + ex) / 2}" y="${(y + ey) / 2 + 5}" font-size="14" font-weight="700" fill="#c2562f" stroke="#fff" stroke-width="4" paint-order="stroke">${n}</text>`;
+  }).join('');
+}
+function corner(it) {   // where the resize dot sits
+  const r = it.rot * Math.PI / 180, a = it.w / 2, b = it.d / 2;
+  return [it.x + a * Math.cos(r) - b * Math.sin(r), it.y + a * Math.sin(r) + b * Math.cos(r)];
+}
+function draw() {
+  const { msgs, bad } = check();
+  const order = [...plan().items].sort((a, b) => (b.shape === 'rug') - (a.shape === 'rug'));
+  let h = order.map(it => {
+    const on = it.id === sel, line = bad.has(it.id) ? '#d23b2f' : on ? '#2f6b46' : '#6f6a5c', wide = on || bad.has(it.id) ? 3 : 1.5;
+    const a = it.w / 2, b = it.d / 2, s = it.s;
+    let shape = `<rect x="${-a}" y="${-b}" width="${it.w}" height="${it.d}" rx="4"`;
+    if (it.shape === 'round') shape = `<ellipse rx="${a}" ry="${b}"`;
+    if (it.shape === 'L') shape = `<path ${it.flip ? 'transform="scale(-1 1)"' : ''} d="M${-a} ${-b}H${a}V${-b + s}H${-a + s}V${b}H${-a}Z"`;
+    // The label sits on the long part of an L, and stays readable when the thing is turned
+    const r = it.rot * Math.PI / 180, ly = it.shape === 'L' ? -b + s / 2 : 0;
+    const tall = Math.abs(Math.sin(r)) > 0.7, room = it.shape === 'L' ? it.w : tall ? it.d : it.w;
+    const along = it.shape === 'L' && tall, size = Math.max(8, Math.min(17, (room - 6) / (it.name.length * 0.56)));
+    const tx = it.x - ly * Math.sin(r), ty = it.y + ly * Math.cos(r);
+    return `<g class="thing ${it.lock ? 'locked' : ''}" data-id="${it.id}">
+      <g transform="translate(${it.x} ${it.y}) rotate(${it.rot})">${shape} fill="${it.color}" fill-opacity=".9" stroke="${line}" stroke-width="${wide}"/></g>
+      <text x="${tx}" y="${ty - size / 8}" font-size="${size}" ${along ? `transform="rotate(-90 ${tx} ${ty})"` : ''} fill="#2f3b33">${esc(it.name)}<tspan x="${tx}" dy="${size}" font-size="${size * .85}">${it.w} × ${it.d}</tspan></text></g>`;
+  }).join('');
+  const it = picked();
+  if (it) {
+    if (!parked(it)) h += gaps(it);
+    if (!it.lock) { const [x, y] = corner(it); h += `<circle class="handle" cx="${x}" cy="${y}" r="10" fill="#fff" stroke="#2f6b46" stroke-width="3"/>`; }
+  }
+  $('things').innerHTML = h;
+  $('warnings').className = msgs.length ? '' : 'ok';
+  $('warnings').innerHTML = msgs.length ? msgs.map(m => `<li>${esc(m)}</li>`).join('') : '<li>Everything fits.</li>';
+}
+function drawPanel() {
+  const it = picked();
+  if (!it) {
+    $('panel').innerHTML = '<h3>✏️ Change something</h3>Tap a thing to change it, or drag it to move it. Tap a door to change which way it opens.';
+    return;
+  }
+  const num = (k, label, v) => `<label>${label}<input class="field" type="number" data-k="${k}" value="${Math.round(v)}" ${k === 'rot' ? 'step="15"' : 'min="10" max="700"'}></label>`;
+  $('panel').innerHTML = `<div class="fields">
+      <label class="wide">Name<input class="field" data-k="name" value="${esc(it.name)}"></label>
+      ${num('w', 'Width (cm)', it.w)}${num('d', 'Depth (cm)', it.d)}
+      ${it.shape === 'L' ? num('s', 'Seat depth (cm)', it.s) : ''}${num('rot', 'Angle (°)', it.rot)}</div>
+    <div class="row"><button class="btn sm" data-do="turn">Rotate</button>${it.shape === 'L' ? '<button class="btn sm ghost" data-do="flip">Mirror</button>' : ''}
+      <button class="btn sm ghost" data-do="copy">Copy</button><button class="btn sm ghost" data-do="lock">${it.lock ? 'Unlock' : 'Lock'}</button><button class="btn sm ghost" data-do="del">Delete</button></div>
+    ${it.lock ? '<p class="hint">Locked so it doesn\'t move by accident.</p>' : ''}`;
+}
+function drawLayouts() {
+  $('floors').innerHTML = Object.keys(plans).sort((a, b) => (plans[a].order || 0) - (plans[b].order || 0))
+    .map(id => `<button class="btn sm ${id === planId ? '' : 'ghost'}" data-plan="${esc(id)}">${esc(plans[id].name)}</button>`).join('');
+  const list = mine();
+  $('layouts').innerHTML = list.map(([id, l]) => `<option value="${esc(id)}" ${id === layoutId ? 'selected' : ''}>${esc(l.name)}</option>`).join('');
+  $('note').textContent = P.note || '';
+}
+function all() {
+  svg.setAttribute('viewBox', P.view.join(' '));
+  drawLayouts(); drawBase(); drawDims(); draw(); drawPanel();
+}
+const changed = () => { all(); save(); };
+
+/* ===== 5. MOVING THINGS ===== */
+const spot = e => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse()); return [p.x, p.y]; };
+
+svg.addEventListener('pointerdown', e => {
+  if (drag) return;
+  const door = e.target.closest('[data-door]'), thing = e.target.closest('[data-id]'), [x, y] = spot(e);
+  if (e.target.closest('.handle')) {
+    const it = picked(), [cx, cy] = corner(it);
+    drag = { kind: 'size', it, fx: 2 * it.x - cx, fy: 2 * it.y - cy, before: JSON.stringify(plan()) };   // the opposite corner stays put
+  } else if (thing) {
+    sel = +thing.dataset.id;
+    const it = picked();
+    if (!it.lock) drag = { kind: 'move', it, dx: it.x - x, dy: it.y - y, before: JSON.stringify(plan()) };
+    draw(); drawPanel();
+  } else if (door) {
+    remember();
+    const n = +door.dataset.door;
+    plan().swings[n] = (plan().swings[n] + 1) % 5;
+    changed();
+  } else { sel = null; draw(); drawPanel(); }
+  if (drag) svg.setPointerCapture(e.pointerId);
+});
+svg.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const [x, y] = spot(e), it = drag.it;
+  if (drag.kind === 'move') {
+    it.x = Math.round(x + drag.dx); it.y = Math.round(y + drag.dy);
+    snap(it);
+  } else {
+    const r = it.rot * Math.PI / 180, c = Math.cos(r), s = Math.sin(r), vx = x - drag.fx, vy = y - drag.fy;
+    it.w = Math.min(700, Math.max(10, Math.round(vx * c + vy * s)));
+    it.d = Math.min(700, Math.max(10, Math.round(-vx * s + vy * c)));
+    fixSeat(it);
+    it.x = drag.fx + (it.w * c - it.d * s) / 2; it.y = drag.fy + (it.w * s + it.d * c) / 2;
+  }
+  draw();
+});
+function drop() {
+  if (!drag) return;
+  const moved = drag.before !== JSON.stringify(plan());
+  if (moved) undos.push({ id: layoutId, was: drag.before });
+  drag = null; draw(); drawPanel();
+  if (moved) save();
+}
+svg.addEventListener('pointerup', drop);
+svg.addEventListener('pointercancel', drop);
+const fixSeat = it => { it.s = Math.min(it.s, it.w, it.d); };
+
+// Pull a thing's edges onto walls and other things when they're within 8 cm
+function snap(it) {
+  const b = bounds(it), xs = [], ys = [];
+  const near = [...P.rooms.map(r => ({ l: r.x, r: r.x + r.w, t: r.y, b: r.y + r.h })),
+    ...plan().items.filter(o => o.id !== it.id && o.shape !== 'rug').map(bounds)];
+  for (const o of near) {
+    if (b.b > o.t - 8 && b.t < o.b + 8) for (const v of [o.l, o.r]) xs.push(v - b.l, v - b.r);
+    if (b.r > o.l - 8 && b.l < o.r + 8) for (const v of [o.t, o.b]) ys.push(v - b.t, v - b.b);
+  }
+  const best = list => list.filter(v => Math.abs(v) <= 8).sort((p, q) => Math.abs(p) - Math.abs(q))[0] || 0;
+  it.x += best(xs); it.y += best(ys);
+}
+
+/* ===== 6. BUTTONS ===== */
+$('panel').addEventListener('change', e => {
+  const k = e.target.dataset.k, it = picked();
+  if (!k || !it) return;
+  remember();
+  if (k === 'name') it.name = e.target.value.trim() || it.name;
+  else if (k === 'rot') it.rot = ((+e.target.value || 0) % 360 + 360) % 360;
+  else it[k] = Math.min(700, Math.max(10, +e.target.value || it[k]));
+  fixSeat(it); changed();
+});
+function act(what) {
+  const it = picked();
+  if (!it) return;
+  remember();
+  if (what === 'turn') it.rot = (it.rot + 90) % 360;
+  if (what === 'flip') it.flip = !it.flip;
+  if (what === 'lock') it.lock = !it.lock;
+  if (what === 'copy') add({ ...it, x: it.x + 20, y: it.y + 20, lock: false });
+  if (what === 'del') { plan().items = plan().items.filter(i => i.id !== sel); sel = null; }
+  changed();
+}
+$('panel').addEventListener('click', e => { if (e.target.dataset.do) act(e.target.dataset.do); });
+function add(it) {
+  it.id = Math.max(0, ...plan().items.map(i => i.id)) + 1;
+  plan().items.push(it); sel = it.id;
+}
+$('newType').innerHTML = CATALOG.map((c, i) => `<option value="${i}">${c.name}</option>`).join('');
+function suggest() {   // fill in the usual size for the chosen type
+  const c = CATALOG[$('newType').value];
+  $('newName').value = c.name; $('newW').value = c.w; $('newD').value = c.d; $('newS').value = c.s || 60;
+  $('seatBox').hidden = c.shape !== 'L';
+}
+$('newType').onchange = suggest;
+suggest();
+$('addNew').onclick = () => {
+  const c = CATALOG[$('newType').value], size = (id, usual) => Math.min(700, Math.max(10, +$(id).value || usual));
+  remember();
+  const n = plan().items.length % 5 * 15;
+  const [sx, sy] = P.start || [100, 100];   // where new things land on this floor
+  const it = make(c.name, sx + n, sy + n, 0, { name: $('newName').value.trim() || c.name, w: size('newW', c.w), d: size('newD', c.d), s: size('newS', c.s || 60) });
+  fixSeat(it); add(it); changed();
+};
+$('floors').onclick = e => { if (e.target.dataset.plan) openPlan(e.target.dataset.plan); };
+$('layouts').onchange = e => openLayout(e.target.value);
+$('saveAs').onclick = () => {
+  const names = mine().map(([, l]) => l.name);
+  let k = 2;
+  while (names.includes('Layout ' + k)) k++;
+  if (!plan().saved) save();                      // keep the first one too
+  const id = Family.uid(), copy = { ...copyOf(plan()), name: 'Layout ' + k, ts: Date.now(), by: Family.me() };
+  layouts[id] = copy;
+  openLayout(id); save();
+};
+$('rename').onclick = () => {
+  const n = (prompt('New name:', plan().name) || '').trim();
+  if (!n) return;
+  remember(); plan().name = n; changed();
+};
+$('remove').onclick = () => {
+  if (!confirm(`Delete "${plan().name}" for everyone?`)) return;
+  const id = layoutId;
+  undos = undos.filter(u => u.id !== id);
+  delete layouts[id]; layoutId = '';
+  store.remove('layouts', id);
+  openLayout('');
+};
+$('undo').onclick = () => {
+  const u = undos.pop();
+  if (!u) return;
+  layouts[u.id] = JSON.parse(u.was);
+  openLayout(u.id); save();
+};
+
+/* ===== 7. ZOOM. 1 = the whole plan fits on the screen ===== */
+let zoom = 1;
+const box = $('scroll');
+function resize() {
+  if (!P) return;
+  const shape = P.view[2] / P.view[3];
+  const high = Math.max(260, innerHeight - box.getBoundingClientRect().top - scrollY - 30);
+  const wide = Math.min(box.clientWidth, high * shape) * zoom;
+  svg.style.width = wide + 'px'; svg.style.height = wide / shape + 'px';
+  box.style.maxHeight = high + 'px';
+}
+// Zoom while keeping the same spot (cx, cy on the screen) in place
+function zoomTo(z, cx, cy) {
+  const b = box.getBoundingClientRect(), old = svg.getBoundingClientRect();
+  cx ??= b.left + b.width / 2; cy ??= b.top + b.height / 2;
+  const fx = (cx - old.left) / old.width, fy = (cy - old.top) / old.height;
+  zoom = Math.min(6, Math.max(0.4, z)); resize();
+  const now = svg.getBoundingClientRect();
+  box.scrollLeft += now.left + fx * now.width - cx; box.scrollTop += now.top + fy * now.height - cy;
+}
+$('zoomIn').onclick = () => zoomTo(zoom * 1.25);
+$('zoomOut').onclick = () => zoomTo(zoom / 1.25);
+$('zoomFit').onclick = () => zoomTo(1);
+box.addEventListener('wheel', e => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomTo(zoom * Math.exp(-e.deltaY / 300), e.clientX, e.clientY); } }, { passive: false });
+let pinch = null;
+const spread = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+box.addEventListener('touchstart', e => { if (e.touches.length === 2) { drop(); pinch = { d: spread(e.touches), z: zoom }; } });
+box.addEventListener('touchmove', e => {
+  if (!pinch || e.touches.length !== 2) return;
+  e.preventDefault();
+  const t = e.touches;
+  zoomTo(pinch.z * spread(t) / pinch.d, (t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2);
+}, { passive: false });
+box.addEventListener('touchend', () => { pinch = null; });
+addEventListener('resize', resize);
+addEventListener('load', resize);        // again once the menu bar is in place
+$('showDims').onclick = () => {
+  const off = $('dims').style.display !== 'none';
+  $('dims').style.display = off ? 'none' : '';
+  $('showDims').textContent = off ? 'Show measurements' : 'Hide measurements';
+};
+
+document.addEventListener('keydown', e => {
+  if (!P || /INPUT|SELECT/.test(e.target.tagName)) return;
+  if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); $('undo').click(); return; }
+  const it = picked(), step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (!it) return;
+  if (step && !it.lock) { e.preventDefault(); remember(); it.x += step[0]; it.y += step[1]; changed(); }
+  if (e.key === 'r') act('turn');
+  if (e.key === 'Delete' || e.key === 'Backspace') act('del');
+});
+</script>
+</body>
+</html>

@@ -162,6 +162,13 @@ code readable and commented for a non-expert.
   ticks the set. The add boxes read a price on the end and a pasted link. `#id=<id>` opens one,
   `#project=<id>` shows a project's things; the Projects edit box lists and adds them too. Skill:
   `tools/to-buy/claude-skill/to-buy/SKILL.md`, same rules as above.
+- `tools/floor-plan/`: the house drawn to scale (cm, x from the left, y from the top) with furniture to drag, turn and
+  resize. **The drawing is never in the repo** (public code): it's in `family_items` tool `floor-plan`, collection `plans`,
+  one row per floor: `{name, order, note, outer (outer wall cm), view [x,y,w,h], start [x,y] (where new things land),
+  hulls (outer shape), rooms {name,x,y,w,h, lx?,ly? label spot}, doors {name,x,y,w,h, swing 0-3 or 4 = no leaf, open?},
+  windows, stairs, outside, dims [x1,y1,x2,y2, 1 = worked out], thick [x,y,cm], fixtures}`. Anything inside a hull that isn't a
+  room is wall. Collection `layouts` = `{plan, name, items, swings, saved}` (items' x/y are their middle; `saved` is a
+  time, and an older copy arriving late is ignored). `fixtures` are copied into a layout when it's first made.
 - `tools/packing/`: shared packing checklists in `family_items` (tool `packing`: `lists`, `items`, `trip`).
 - `tools/energy/`: Tibber prices + usage per house, plus a Bills list. The page calls the `energy`
   edge function (`supabase/functions/energy/`), which reads Tibber/Elvia tokens from

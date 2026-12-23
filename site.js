@@ -155,6 +155,14 @@ window.SITE = {
       color: 'peach'
     },
     {
+      id: 'floor-plan',
+      group: 'home',
+      name: 'Floor Plan',
+      emoji: '📐',
+      description: 'The house drawn to scale: add furniture in your own sizes, drag it around and see what fits.',
+      color: 'sky'
+    },
+    {
       id: 'packing',
       group: 'home',
       name: 'Packing',
