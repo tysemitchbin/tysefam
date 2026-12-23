@@ -8,7 +8,7 @@ Plain HTML/CSS/JS with no build step.
 - 📚 Statsborgerprøven (`tools/statsborger/`), a study tool for the Norwegian citizenship test. The notes and questions live in `tools/statsborger/data.js`.
 
 ```
-index.html                 home page: today at a glance (meals, groceries, jobs, health, power, cars), a dock and an "All pages" panel
+index.html                 home page: today at a glance (Tor first, then meals, groceries, jobs, health, power, cars), a dock and an "All pages" panel
 site.js                    ← site name, Supabase settings, list of tools
 shared/family.css          shared look (colours, cards, buttons, lists…)
 shared/family.js           shared helpers: saving data, sign-in, menu bar

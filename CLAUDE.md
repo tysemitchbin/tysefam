@@ -31,8 +31,11 @@ code readable and commented for a non-expert.
 - `index.html` (home, "the fridge door"): header with hills, a few Wanderlings creatures (`SPECIES`/`creatureSVG`
   from `tools/wanderlings/creatures.js`) and two shared sticky notes (`family_items` tool `home`, collection `notes`,
   ids `note1`/`note2` `{text, by, ts}`, live, copy in localStorage). Then heads-up chips (late jobs, EU-kontroll
-  within 30 days, today's/tomorrow's events) and tiles, each reading its tool's own data and linking into it:
-  Meal plan (cookbook `plan`, next 7 days) · Today (Garmin, via the `health_today()` RPC in `supabase/health.sql`,
+  within 30 days, today's/tomorrow's events, and from 15:00 what Tor still needs today) and tiles, each reading its
+  tool's own data and linking into it: **Tor today** first, full width (Baby Tor: today's meals for the food stage with a
+  one-tap "✓ Eaten" for a planned meal or a "Log" link to `tools/baby-tor/#food/log=<slot>`, the daily boxes, fish/allergen
+  nudges, today's three exercises + game to tick, and the last 7 days; it loads `tools/baby-tor/common.js`, `food-data.js`
+  and `moves-data.js` and uses the same `BabyKit` rules as the page) · Meal plan (cookbook `plan`, next 7 days) · Today (Garmin, via the `health_today()` RPC in `supabase/health.sql`,
   only for people who can see Health) · Groceries (the Cookbook's shopping list for the next 7 days, built with
   `tools/cookbook/*.js` exactly like `#shop`; tick and add right on the tile, same `shop`/`shopExtra` ids) · Jobs
   (projects late / due within 14 days / doing / high priority; tick = done) · Electricity (`energy` function
@@ -65,7 +68,9 @@ code readable and commented for a non-expert.
   the page works out AVG/OBP/ERA etc., totals and Chart.js charts. Brought over from
   `D:\Documents\Claude projects\Baseball Stat` (its SQLite DB/build scripts are no longer needed).
 - `tools/baby-tor/`: "Baby Tor", one page with two big tabs (address ends `#food` or `#movement`).
-  `index.html` is the shell + CSS; `common.js` (`window.BabyKit`) has the date/age helpers.
+  `index.html` is the shell + CSS; `common.js` (`window.BabyKit`) has the date/age helpers and the shared rules
+  (`foodStage`, `foodSlots`, `movesStage`, `todaysPlay`) that both tabs and the home page's Tor tile use, so they always
+  agree on today's meals and exercises. `#food/log=dinner` opens the Food tab's "Log a meal" box for that meal.
   **Movement** (what used to be `tools/baby-moves/`, now a redirect stub): floor play and motor milestones,
   5–18 months, from Mitch's doc "Baby Acrobatics". `moves.js` (`MovesApp.start`) is the app; `moves-data.js` =
   the guide's words (stages, exercises, clinics, safety, equipment, tracker, red flags); tracker keys in it are

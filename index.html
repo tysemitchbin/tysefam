@@ -153,6 +153,38 @@ button.trow{width:100%;background:none;border:none;border-bottom:1px dashed var(
 .signin{text-align:center;padding:28px 18px;}
 .signin p{color:var(--ink-soft);margin:6px 0 14px;}
 
+/* Tor today (Baby Tor): the first tile, across the whole width */
+#tTor{margin-bottom:16px;border-top:5px solid #f4b6c9;}
+#tTor h3 small{font:700 .8rem 'Nunito',sans-serif;color:var(--ink-soft);}
+.tor-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:22px;}
+.tor-sub{display:flex;align-items:center;gap:8px;font:600 1rem 'Fredoka',sans-serif;color:var(--forest);margin:2px 0 4px;}
+.tor-sub .count{margin-left:auto;font:800 .76rem 'Nunito',sans-serif;color:var(--ink-soft);}
+.tor-sub .count.ok{color:var(--meadow-deep);}
+.trow .slot{flex:0 0 auto;min-width:96px;white-space:nowrap;font-weight:800;font-size:.84rem;color:var(--ink-soft);}
+.trow .foods{flex:1;min-width:0;font-weight:700;font-size:.9rem;line-height:1.35;}
+.trow .foods.none{color:var(--ink-soft);font-style:italic;font-weight:600;}
+.trow .foods.ate{color:var(--meadow-deep);}
+.tbtn{border:none;border-radius:999px;padding:6px 12px;font:800 .8rem 'Nunito',sans-serif;background:var(--meadow);color:#fff;
+  cursor:pointer;white-space:nowrap;text-decoration:none;}
+.tbtn.ghost{background:#eef0e8;color:var(--ink-soft);}
+.tpills{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;}
+.tpill{display:inline-flex;align-items:center;gap:4px;border:1.5px dashed #d9d2c0;background:transparent;border-radius:999px;
+  padding:5px 10px;font:800 .78rem 'Nunito',sans-serif;color:var(--ink-soft);}
+.tpill.on{border-style:solid;border-color:var(--meadow);background:#e3f1df;color:var(--forest);}
+button.tpill{cursor:pointer;}
+.tpill.auto{cursor:default;}
+.tnote{margin-top:10px;font-size:.84rem;font-weight:700;color:#a8602f;background:#fdf3e8;border-radius:10px;padding:7px 10px;}
+.tnote.good{color:var(--forest);background:#e3f1df;}
+.trow .tag{font-size:.68rem;font-weight:800;padding:2px 7px;border-radius:999px;background:#fbe4ec;color:#b0557a;margin-left:6px;}
+.tweek{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:14px;padding-top:12px;border-top:1px dashed var(--line);}
+.tday{text-align:center;border-radius:10px;padding:6px 2px;background:#f4f1e8;font-size:.72rem;font-weight:800;color:var(--ink-soft);}
+.tday b{display:block;font:600 .8rem 'Fredoka',sans-serif;color:var(--ink);margin-bottom:2px;}
+.tday.half{background:#fcf3d2;}
+.tday.full{background:#e3f1df;color:var(--forest);}
+.tday.today{outline:2px solid var(--meadow);outline-offset:-2px;}
+.tkeep{margin:8px 0 0;font-size:.84rem;font-weight:700;color:var(--ink-soft);}
+.tkeep b.bad{color:#c24d4d;}
+
 /* ───────── the dock ───────── */
 .dock{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:50;display:flex;gap:4px;
   background:rgba(63,94,68,.97);border-radius:22px;padding:7px;box-shadow:0 14px 40px rgba(40,60,40,.35);}
@@ -211,6 +243,9 @@ body.all-open{overflow:hidden;}
   .notes{margin:0;width:100%;justify-content:center;}
   .note{width:46%;}
   .rowB,.rowB .stack{grid-template-columns:1fr;}
+  .tor-grid{grid-template-columns:1fr;gap:14px;}
+  .trow .slot{min-width:0;}
+  .tweek{gap:4px;}
   .week{grid-template-columns:repeat(3,1fr);}
   .tonight .em{font-size:2rem;}
   .tonight h4{font-size:1.15rem;}
@@ -262,6 +297,11 @@ body.all-open{overflow:hidden;}
   <div id="signin"></div>
 
   <div id="board">
+    <!-- Tor first: the baby's food and floor play for today (Baby Tor page) -->
+    <section class="card tile" id="tTor" hidden>
+      <h3>👶 <span id="torTitle">Tor today</span> <small id="torAge"></small><a class="more" href="tools/baby-tor/">Baby Tor →</a></h3>
+      <div class="body"><div class="wait">Checking on Tor…</div></div>
+    </section>
     <div class="rowA">
       <section class="card tile" id="tMeals" hidden>
         <h3>🍽️ Meal plan <a class="more" href="tools/cookbook/#plan">Plan week →</a></h3>
@@ -324,6 +364,10 @@ body.all-open{overflow:hidden;}
 <script src="tools/cookbook/prices.js"></script>
 <script src="tools/cookbook/nutrition.js"></script>
 <script src="tools/cookbook/shopping.js"></script>
+<!-- Baby Tor's rules and data, so the Tor tile picks the same meals and exercises as its page -->
+<script src="tools/baby-tor/common.js"></script>
+<script src="tools/baby-tor/food-data.js"></script>
+<script src="tools/baby-tor/moves-data.js"></script>
 <script>
 const { site, esc } = Family;
 const $ = s => document.querySelector(s);
@@ -357,7 +401,7 @@ const toolOn = id => { const t = site.tools.find(x => x.id === id); return !!t &
 /* ───────── heads-up chips: anything urgent, from every tile ─────────
    Each tile hands in its own list (heads.set('jobs', [...])); they're drawn in this order. */
 const headsByTile = {};
-const HEAD_ORDER = ['jobs', 'cars', 'meals', 'cal'];
+const HEAD_ORDER = ['tor', 'jobs', 'cars', 'meals', 'cal'];
 function setHeads(tile, list) {
   headsByTile[tile] = list;
   $('#heads').innerHTML = HEAD_ORDER.flatMap(t => headsByTile[t] || [])
@@ -389,6 +433,7 @@ const show = (id, on = true) => { $(id).hidden = !on; };
   drawDock();
   // Each tile on its own, so a slow or broken one never holds up the others.
   const run = (name, fn) => fn(sb).catch(e => console.warn(`Home: the ${name} tile failed`, e));
+  if (toolOn('baby-tor')) run('baby-tor', torTile);
   if (toolOn('cookbook')) run('cookbook', cookbookTiles);
   if (toolOn('health')) run('health', healthTile);
   if (toolOn('projects')) run('projects', jobsTile);
@@ -396,6 +441,172 @@ const show = (id, on = true) => { $(id).hidden = !on; };
   if (toolOn('cars')) run('cars', carsTile);
   if (toolOn('calendar')) run('calendar', calendarTile);
 })();
+
+/* ───────── 👶 Tor today (Baby Tor) ─────────
+   The first tile, so the baby's day doesn't slip. Two halves:
+     🥄 Food: today's meals (the ones the food stage calls for, planned vs eaten) with a one-tap "✓ Eaten"
+        for a planned meal, the daily boxes (iron, iron + vitamin C, veg/fruit tick themselves from the
+        meals; vitamin D and water are tapped), and a nudge for fish and allergens to keep giving.
+     🤸 Floor play: today's three exercises + one movement game, tick as you do them.
+   Underneath: the last seven days, so a run of missed days is easy to see.
+   Same data and same rules as the Baby Tor page (tools/baby-tor/common.js):
+     'baby-moves' → baby (name, birthday), skills, log (per day: { 's2-4': 'Mitch', … })
+     'baby-food'  → meals, plan (per day), daily (per day: { vitd, water }), allergy, custom, settings */
+async function torTile() {
+  const moves = Family.store('baby-moves'), foodStore = Family.store('baby-food');
+  const S = { baby: {}, skills: {}, log: {}, meals: {}, plan: {}, daily: {}, allergy: {}, custom: {}, settings: {} };
+  const redraw = () => drawTor(S, moves, foodStore);
+  moves.watch('baby', v => { S.baby = v.main || {}; redraw(); });
+  moves.watch('skills', v => { S.skills = v; redraw(); });
+  moves.watch('log', v => { S.log = v; redraw(); });
+  [['meals'], ['plan'], ['daily'], ['allergy'], ['custom'], ['settings']].forEach(([c]) =>
+    foodStore.watch(c, v => { S[c] = c === 'settings' ? (v.main || {}) : v; redraw(); }));
+  show('#tTor');
+}
+
+function drawTor(S, moves, foodStore) {
+  const K = BabyKit, D = FOOD, G = GUIDE;
+  const t = K.todayKey(), me = Family.me();
+  const name = K.babyName(S.baby) === 'Baby' ? 'Tor' : K.babyName(S.baby);
+  $('#torTitle').textContent = name + ' today';
+  const ages = K.babyAges(S.baby);
+  $('#torAge').textContent = ages && !ages.actual.before ? K.ageText(ages.actual) : '';
+  const body = $('#tTor .body');
+  if (!S.baby.born) {
+    body.innerHTML = `<div class="wait">Add ${esc(name)}’s birthday on the Baby Tor page, and the day’s meals and floor play show up here.</div>
+      <a class="foot-link" href="tools/baby-tor/#movement">Add the birthday →</a>`;
+    return;
+  }
+
+  // ── food: what each food is (the list + our own foods) ──
+  const food = id => D.foods.find(f => f.id === id) || (S.custom[id] ? { id, e: S.custom[id].e || '🍽️', name: S.custom[id].name || 'Food',
+    g: S.custom[id].g || 'extra', iron: !!S.custom[id].iron, fish: (S.custom[id].alg || []).includes('fish'), alg: S.custom[id].alg || [] }
+    : { id, e: '🍽️', name: id, g: 'extra', alg: [] });
+  const foodWords = ids => ids.map(id => { const f = food(id); return f.e + ' ' + f.name; }).join(', ');
+  const meals = Object.values(S.meals).filter(m => m.date);
+  const firstDay = meals.map(m => m.date).sort()[0] || null;
+  const stageN = K.foodStage(S.baby, t, firstDay);
+  const slots = K.foodSlots(stageN, S.settings, D.stages);
+  const slotInfo = id => D.slots.find(s => s.id === id) || { e: '🍽️', name: id };
+  const todays = meals.filter(m => m.date === t);
+  const eatenSlots = slots.filter(sl => todays.some(m => m.slot === sl));
+  const slotRow = sl => {
+    const s = slotInfo(sl);
+    const ate = todays.filter(m => m.slot === sl);
+    const planned = (S.plan[t] || {})[sl] || [];
+    let what, act;
+    if (ate.length) {
+      what = `<span class="foods ate">✓ ${esc(foodWords(ate.flatMap(m => (m.foods || []).map(x => x.id))))}</span>`;
+      act = '';
+    } else if (planned.length) {
+      what = `<span class="foods">${esc(foodWords(planned))}</span>`;
+      act = `<button type="button" class="tbtn" data-eat="${esc(sl)}">✓ Eaten</button>`;
+    } else {
+      what = `<span class="foods none">Nothing planned</span>`;
+      act = `<a class="tbtn ghost" href="tools/baby-tor/#food/log=${encodeURIComponent(sl)}">Log</a>`;
+    }
+    return `<div class="trow"><span class="slot">${s.e} ${esc(s.name)}</span>${what}${act}</div>`;
+  };
+  // the daily boxes: three tick themselves from today's meals, two are tapped
+  const ids = todays.flatMap(m => (m.foods || []).map(x => x.id));
+  const iron = ids.some(id => food(id).iron);
+  const ironC = todays.some(m => (m.foods || []).some(x => food(x.id).iron) && (m.foods || []).some(x => food(x.id).vitc));
+  const veg = ids.some(id => ['veg', 'fruit'].includes(food(id).g));
+  const day = S.daily[t] || {};
+  const auto = (on, label, tip) => `<span class="tpill auto${on ? ' on' : ''}" title="${esc(tip)}">${on ? '✓ ' : ''}${label}</span>`;
+  const hand = (k, label) => `<button type="button" class="tpill${day[k] ? ' on' : ''}" data-daily="${k}" aria-pressed="${!!day[k]}"
+      title="${day[k] ? 'Ticked by ' + esc(day[k]) + '. Tap to untick.' : 'Tap when done'}">${day[k] ? '✓ ' : ''}${label}</button>`;
+  // this week: fish 2–3 times, and allergens already in that haven't been given for a week
+  const ago = d => K.daysBetween(d, t);
+  const fishDays = new Set(meals.filter(m => ago(m.date) >= 0 && ago(m.date) < 7 && (m.foods || []).some(x => food(x.id).fish)).map(m => m.date)).size;
+  const lastAlg = {};
+  meals.forEach(m => (m.foods || []).forEach(x => food(x.id).alg.forEach(a => { if (!lastAlg[a] || m.date > lastAlg[a]) lastAlg[a] = m.date; })));
+  const keepIn = D.allergens.filter(a => lastAlg[a.id] && ago(lastAlg[a.id]) >= 7 && !(S.allergy[a.id] && S.allergy[a.id].state === 'reaction'));
+  const nudges = [];
+  if (firstDay && stageN >= 2 && fishDays < 2) nudges.push(`🐟 Fish ${fishDays ? 'once' : 'not yet'} this week (aim for 2–3)`);
+  if (keepIn.length) nudges.push(`🥜 Give again: ${keepIn.map(a => a.e + ' ' + a.name).join(', ')}`);
+
+  // ── floor play ──
+  const st = K.movesStage(G, S.baby, S.skills);
+  const play = K.todaysPlay(G, st, S.baby);
+  const done = S.log[t] || {};
+  const nDone = play.items.filter(it => typeof done[it.key] === 'string').length;
+  const playRow = it => {
+    const who = done[it.key];
+    return `<button type="button" class="trow${who ? ' done' : ''}" data-play="${esc(it.key)}" aria-pressed="${!!who}">
+      <span class="check${who ? ' done' : ''}"></span>
+      <span class="t">${esc(it.title)}${it.game ? '<span class="tag">game</span>' : ''}${who ? `<small>done by ${esc(who)}</small>` : ''}</span></button>`;
+  };
+
+  // ── the last seven days, and how long since floor play / vitamin D ──
+  const countPlay = e => Object.values(e || {}).filter(v => typeof v === 'string').length;
+  const week = [];
+  for (let i = 6; i >= 0; i--) week.push(K.addDays(t, -i));
+  const cells = week.map(d => {
+    const nm = meals.filter(m => m.date === d).length, np = countPlay(S.log[d]);
+    const cls = nm && np ? 'full' : nm || np ? 'half' : '';
+    return `<div class="tday ${cls}${d === t ? ' today' : ''}" title="${nm} meals logged, ${np} floor-play ticks">
+      <b>${K.parseDay(d).toLocaleDateString('en-GB', { weekday: 'short' })}</b>🥄 ${nm || '·'}<br>🤸 ${np || '·'}</div>`;
+  }).join('');
+  const lastPlay = Object.keys(S.log).filter(d => d <= t && countPlay(S.log[d])).sort().pop();
+  const playDays = week.filter(d => countPlay(S.log[d])).length;
+  const mealDays = week.filter(d => meals.some(m => m.date === d)).length;
+  const vitDays = week.filter(d => (S.daily[d] || {}).vitd).length;
+  const since = d => { const n = ago(d); return n === 0 ? 'today' : n === 1 ? 'yesterday' : n + ' days ago'; };
+  // a count of days, in red when it's 2 or fewer out of the last 7
+  const bad = n => `<b${n <= 2 ? ' class="bad"' : ''}>${n} day${n === 1 ? '' : 's'}</b>`;
+
+  body.innerHTML = `
+    <div class="tor-grid">
+      <div>
+        <div class="tor-sub">🥄 Food <span class="count${eatenSlots.length >= slots.length ? ' ok' : ''}">${eatenSlots.length} of ${slots.length} meals</span></div>
+        ${slots.map(slotRow).join('')}
+        <div class="tpills">
+          ${auto(iron, '🩸 Iron', 'Ticks itself when a meal had meat, fish, egg, beans/lentils or iron porridge')}
+          ${auto(ironC, '🍊 Iron + C', 'Ticks itself when one meal had an iron food and a vitamin C food')}
+          ${auto(veg, '🥦 Veg/fruit', 'Ticks itself from the meals')}
+          ${hand('vitd', '☀️ Vitamin D')}
+          ${hand('water', '🥤 Water')}
+        </div>
+        ${nudges.length ? `<div class="tnote">${nudges.map(esc).join('<br>')}</div>` : ''}
+      </div>
+      <div>
+        <div class="tor-sub">🤸 Floor play <span class="count${nDone >= play.items.length ? ' ok' : ''}">${nDone} of ${play.items.length} done</span></div>
+        ${play.items.map(playRow).join('')}
+        <a class="foot-link" href="tools/baby-tor/#movement">How to do today’s (Stage ${st}) →</a>
+      </div>
+    </div>
+    <div class="tweek">${cells}</div>
+    <p class="tkeep">Last 7 days: meals logged on ${bad(mealDays)} · floor play on ${bad(playDays)}${
+      !playDays ? (lastPlay ? ` (last ${esc(since(lastPlay))})` : ' (none ticked yet)') : ''} · vitamin D on ${bad(vitDays)}</p>`;
+
+  // ── taps ──
+  body.querySelectorAll('[data-eat]').forEach(b => b.onclick = () => {
+    const sl = b.dataset.eat, planned = (S.plan[t] || {})[sl] || [];
+    b.disabled = true;
+    // Saved exactly like the Food tab's "Log a meal" box (add() stamps who and when).
+    foodStore.add('meals', { date: t, slot: sl, foods: planned.map(id => ({ id, r: '' })), amount: stageN === 1 ? 'taste' : 'some', note: '', reaction: '' });
+  });
+  body.querySelectorAll('[data-daily]').forEach(b => b.onclick = () => {
+    const k = b.dataset.daily, cur = S.daily[t] || {};
+    foodStore.set('daily', t, Object.assign({}, cur, { [k]: cur[k] ? null : me }));
+  });
+  body.querySelectorAll('[data-play]').forEach(b => b.onclick = () => {
+    const k = b.dataset.play, cur = S.log[t] || {};
+    // set (not update): today's record may not exist yet.
+    moves.set('log', t, Object.assign({}, cur, { [k]: cur[k] ? null : me }));
+  });
+
+  // ── heads-up chip: from mid-afternoon, what's still not done today ──
+  const missing = [];
+  if (new Date().getHours() >= 15) {
+    if (!day.vitd) missing.push('vitamin D');
+    if (!nDone) missing.push('floor play');
+    const notYet = slots.filter(sl => !todays.some(m => m.slot === sl) && (sl !== 'dinner' || new Date().getHours() >= 19));
+    if (notYet.length) missing.push(notYet.map(sl => slotInfo(sl).name.toLowerCase()).join(' + '));
+  }
+  setHeads('tor', missing.length ? [{ text: `👶 ${name} still needs: ${missing.join(' · ')}`, href: '#tTor', kind: 'warn' }] : []);
+}
 
 /* ───────── 🍽️ Meal plan + 🛒 Groceries (Cookbook) ─────────
    Plan: collection `plan` { date, kind: recipe|leftovers|quick|out, recipeId?, name?, emoji? }.

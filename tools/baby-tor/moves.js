@@ -54,13 +54,8 @@ const babyAges = () => K.babyAges(BABY);
 const babyName = () => K.babyName(BABY);
 
 /* ───────── stages ───────── */
-// The stage the tracker points to: what the baby can already do, not their birthday.
-function trackedStage() {
-  let s = 1;
-  G.stageGates.forEach(g => { if (g.need.every(k => SKILLS[k])) s = Math.max(s, g.stage); });
-  return s;
-}
-const myStage = () => (BABY.stage && BABY.stage !== 'auto') ? Number(BABY.stage) : trackedStage();
+// The stage to work in: chosen by hand, or from what the tracker says the baby can do (rule in common.js).
+const myStage = () => K.movesStage(G, BABY, SKILLS);
 const ageStage = m => m == null ? null : m < 7 ? 1 : m < 9 ? 2 : m < 12 ? 3 : m < 15 ? 4 : 5;
 const skillText = k => { for (const g of G.tracker) for (const [key, txt] of g.items) if (key === k) return txt; return k; };
 
@@ -73,17 +68,7 @@ function toggleDone(key) {
   // set (not update): the day's record may not exist yet, and update only changes existing records.
   store.set('log', k, Object.assign({}, LOG[k], { [key]: was ? null : Family.me() }));
 }
-// Today's three exercises: they rotate through the stage's list, a new three each day.
-function todaysExercises(stage) {
-  const ex = G.stages[stage - 1].exercises;
-  const dayNum = Math.floor(today().getTime() / 864e5);
-  const out = [];
-  for (let i = 0; out.length < Math.min(3, ex.length); i++) {
-    const idx = (dayNum * 3 + i) % ex.length;
-    if (!out.includes(idx)) out.push(idx);
-  }
-  return out;
-}
+// Today's three exercises + game: picked in common.js (BabyKit.todaysPlay) so the home page shows the same ones.
 
 /* ───────── drawing ───────── */
 const TABS = [
@@ -186,11 +171,7 @@ function drawToday() {
   </section>`;
 
   // 3. Today's three exercises + one movement game
-  const picks = todaysExercises(st);
-  const m = ages ? ages.work.exact : 5;
-  const games = G.play.menu.map((g, i) => [g, i]).filter(([g]) => g[1] <= Math.max(5, m));
-  const dayNum = Math.floor(today().getTime() / 864e5);
-  const [game, gi] = games[dayNum % games.length];
+  const { picks, game, gi } = K.todaysPlay(G, st, BABY);
   const gKey = 'g-' + gi, gWho = doneToday()[gKey];
   html += `<section class="box">
     <h3>🎯 Today’s floor play <span class="aside">${countDone(doneToday())} done today</span></h3>

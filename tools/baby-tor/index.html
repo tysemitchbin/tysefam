@@ -351,7 +351,11 @@ document.querySelector('.sections').addEventListener('click', e => {
   const b = e.target.closest('[data-sec]'); if (!b) return;
   show(b.dataset.sec); window.scrollTo(0, 0);
 });
+// The address can say which half to open (#food, #movement) and, from the home page's Tor tile,
+// a meal to log straight away (#food/log=dinner).
 let start = location.hash.slice(1);
+const logSlot = (start.match(/log=(\w+)/) || [])[1];
+start = start.split('/')[0];
 if (!start) { try { start = localStorage.getItem(SEC_KEY); } catch (e) { /* fine */ } }
 show(start);
 
@@ -371,6 +375,8 @@ movesStore.watch('baby', items => {
   const ages = BabyKit.babyAges(baby);
   $('#babyAge').textContent = ages ? BabyKit.ageText(ages.actual) + ' old' : 'Food and movement';
 });
+// Open the "Log a meal" box once the saved plan has arrived (so the planned foods are already picked).
+if (logSlot) foodStore.ready.then(() => setTimeout(() => FoodApp.log(logSlot), 300));
 foodStore.ready.then(() => {
   const cloud = foodStore.mode === 'cloud';
   $('#sync').className = 'badge ' + (cloud ? 'ok' : 'local');
