@@ -46,5 +46,67 @@ window.BabyKit = (function () {
   }
   const babyName = baby => ((baby && baby.name) || '').trim() || 'Baby';
 
-  return { pad, dayKey, parseDay, today, todayKey, addDays, daysBetween, niceDate, shortDate, age, ageText, babyAges, babyName };
+  /* ───────── shared rules ─────────
+     Used by the Food and Movement tabs AND the home page's "Tor today" tile, so all of them
+     agree on the stage, today's meals and today's exercises. */
+
+  // Age in months (with decimals) on a given day. Uses the corrected age if the baby came 3+ weeks early.
+  function monthsOld(baby, key) {
+    const ages = babyAges(baby);
+    if (!ages) return null;
+    const from = ages.corrected ? baby.due : baby.born;
+    return (parseDay(key || todayKey()) - parseDay(from)) / 864e5 / 30.44;
+  }
+  /* FOOD: which of the five stages (food-data.js) fits a day. The first two weeks of eating are
+     "first tastes"; after that the age decides. firstDay = the first logged meal, if any. */
+  function foodStage(baby, key, firstDay) {
+    const m = monthsOld(baby, key);
+    const eatingDays = firstDay ? daysBetween(firstDay, key) : 0;
+    if (m != null && m >= 12) return 5;
+    if (m != null && m >= 9) return 4;
+    if (m != null && m >= 8) return 3;
+    return eatingDays < 14 ? 1 : 2;
+  }
+  // FOOD: the meal slots for a stage, or the family's own choice of how many meals a day (settings.meals).
+  function foodSlots(stageN, settings, stages) {
+    const n = Number((settings || {}).meals);
+    if (n === 1) return ['lunch'];
+    if (n === 2) return ['breakfast', 'dinner'];
+    if (n === 3) return ['breakfast', 'lunch', 'dinner'];
+    if (n === 4) return ['breakfast', 'lunch', 'dinner', 'snack'];
+    return stages[stageN - 1].slots;
+  }
+  /* MOVEMENT: the stage to work in. Chosen by hand (baby.stage 1–5), or 'auto' = from what the
+     tracker says the baby can already do, not from the birthday. G = the guide (moves-data.js). */
+  function movesStage(G, baby, skills) {
+    if (baby && baby.stage && baby.stage !== 'auto') return Number(baby.stage);
+    let s = 1;
+    G.stageGates.forEach(g => { if (g.need.every(k => skills && skills[k])) s = Math.max(s, g.stage); });
+    return s;
+  }
+  /* MOVEMENT: today's floor play. Three exercises that rotate through the stage's list (a fresh
+     three each day) plus one movement game that suits the age. Ticks are saved under these keys:
+     exercise 's<stage>-<number>', game 'g-<number>'. */
+  function todaysPlay(G, stage, baby) {
+    const ex = G.stages[stage - 1].exercises;
+    const dayNum = Math.floor(today().getTime() / 864e5);
+    const picks = [];
+    for (let i = 0; picks.length < Math.min(3, ex.length); i++) {
+      const idx = (dayNum * 3 + i) % ex.length;
+      if (!picks.includes(idx)) picks.push(idx);
+    }
+    const ages = babyAges(baby);
+    const m = ages ? ages.work.exact : 5;
+    const games = G.play.menu.map((g, i) => [g, i]).filter(([g]) => g[1] <= Math.max(5, m));
+    const [game, gi] = games[dayNum % games.length];
+    return {
+      picks,
+      game, gi,
+      items: picks.map(i => ({ key: 's' + stage + '-' + i, title: ex[i][0] }))
+        .concat({ key: 'g-' + gi, title: game[0], game: true })
+    };
+  }
+
+  return { pad, dayKey, parseDay, today, todayKey, addDays, daysBetween, niceDate, shortDate, age, ageText, babyAges, babyName,
+    monthsOld, foodStage, foodSlots, movesStage, todaysPlay };
 })();

@@ -69,13 +69,9 @@ function food(id) {
 }
 
 /* ───────── ages and stages ───────── */
-// Age in months (decimal) on a given day. Uses corrected age if the baby came 3+ weeks early.
-function monthsAt(key) {
-  const ages = K.babyAges(BABY);
-  if (!ages) return null;
-  const from = ages.corrected ? BABY.due : BABY.born;
-  return (parseDay(key) - parseDay(from)) / 864e5 / 30.44;
-}
+// Age in months (decimal) on a given day, the stage for a day, and the meal slots for a stage.
+// The rules live in common.js (BabyKit) so the home page's "Tor today" tile agrees with this tab.
+const monthsAt = key => K.monthsOld(BABY, key);
 // Meals, oldest first.
 function mealList() {
   return Object.entries(MEALS).map(([id, m]) => Object.assign({ id }, m))
@@ -91,26 +87,9 @@ function startDay() {
   const planned = Object.keys(PLAN).filter(d => d >= t && Object.values(PLAN[d] || {}).some(x => x && x.length)).sort()[0];
   return planned || t;
 }
-/* Which of the five stages (food-data.js) fits a day. The first two weeks of eating are
-   "first tastes"; after that the age decides. */
-function stageAt(key, firstDay) {
-  const m = monthsAt(key);
-  const eatingDays = firstDay ? daysBetween(firstDay, key) : 0;
-  if (m != null && m >= 12) return 5;
-  if (m != null && m >= 9) return 4;
-  if (m != null && m >= 8) return 3;
-  return eatingDays < 14 ? 1 : 2;
-}
+const stageAt = (key, firstDay) => K.foodStage(BABY, key, firstDay);
 const stageNow = () => stageAt(todayKey(), firstMealDay());
-// The meal slots for a stage, or the family's own choice of how many meals a day.
-function slotsFor(stageN) {
-  const n = Number(SET.meals);
-  if (n === 1) return ['lunch'];
-  if (n === 2) return ['breakfast', 'dinner'];
-  if (n === 3) return ['breakfast', 'lunch', 'dinner'];
-  if (n === 4) return ['breakfast', 'lunch', 'dinner', 'snack'];
-  return D.stages[stageN - 1].slots;
-}
+const slotsFor = stageN => K.foodSlots(stageN, SET, D.stages);
 const okAge = (f, key) => { const m = monthsAt(key || todayKey()); return f.from <= Math.max(6, m == null ? 6 : m); };
 
 /* ───────── what's been eaten ───────── */
@@ -905,4 +884,6 @@ sheetEl.addEventListener('input', e => { if (e.target.id === 'foodQ') { sheet.q 
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sheetEl.hidden) closeSheet(); });
 
 render();
+// Lets the page open the "Log a meal" box straight away (the home page's Tor tile links to #food/log=dinner).
+window.FoodApp.log = slot => { S.tab = 'today'; render(); logMeal({ slot }); };
 } };
