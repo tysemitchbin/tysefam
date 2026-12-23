@@ -113,9 +113,17 @@ code readable and commented for a non-expert.
   nutrition.js. The Cost group is the kr band (under 100, 100–200 … over 500), or `priceNok` if someone typed
   the real cost. **Update its PRICES table now and then.** Real prices from grocery receipts win over that table:
   the claude.ai skill `tools/cookbook/claude-skill/grocery-receipt/SKILL.md` reads receipt photos and upserts rows into
-  collection `prices` (id = short slug of the thing, `{name, words, kr, qty, unit: g|kg|ml|dl|l|pcs, store, date, line,
-  guessed}`; keep those names). `Cook.setReceiptPrices()` hooks each row onto the table row its first known word lands
+  collection `prices` (id = short slug of the thing + `--` + shop slug, `{name, words, kr, qty, unit: g|kg|ml|dl|l|pcs,
+  store, date, line, guessed}`; keep those names). One row per food PER SHOP: the trigger in
+  `supabase/cookbook-prices.sql` appends the shop to any new id, so receipt skills that send a bare slug still work.
+  `Cook.setReceiptPrices()` hooks each row onto the table row its first known word lands
   on and scales that row's prices; the newest receipt wins; the cost box marks them 🧾.
+  The 🏷️ Prices tab's "Cheapest shop" page (`#prices=shops`, `shops.js`: `Cook.shopCompare`) groups rows by their first word, compares shops per
+  kg/l/piece and shows which shop wins per aisle; prices can be typed in there too (`typed: true`). The shopping list
+  shows "cheapest at …" when two shops are compared and one is 5%+ cheaper (`Cook.cheapestFor`).
+  Shopping ticks (`shop`) remember the planned dinners they were bought for (`plans`); `Cook.tickCovers` /
+  `Cook.tidyShop` in `shopping.js` make a thing come back when a newer dinner needs it, drop ticks once their
+  dinners are past, and drop ticked `shopExtra` 12 h after `checkedTs`. Both the Cookbook and the home tile use them.
   `timing.js` (`Cook.estimate`) works
   out a realistic time from the ingredients and steps (knife work, batches, water boiling, oven heating,
   caramelising…); the page shows the family's own logged times first, else that estimate × a "kitchen
@@ -135,7 +143,7 @@ code readable and commented for a non-expert.
   recipeId?, name?}`; ✨ fill picks by protein/fibre goals, variety and leftovers rate. `#shop` builds the shopping
   list from the plan with `shopping.js` (`Cook.shoppingList`: amounts combined, grouped by aisle, cupboard items
   folded); ticks in collection `shop` (id = item key), own items in `shopExtra`. The log box suggests planned dinners first.
-  `#prices` (`price-report.js`, `PriceReport.show`) reports how grocery prices move: the same thing in the same shop,
+  `#prices` (📈 Price changes, the other page of the 🏷️ Prices tab; `price-report.js`, `PriceReport.show`) reports how grocery prices move: the same thing in the same shop,
   per kg/l/piece, for a period or a month (`#prices=2026-12`, one per month by itself), plus saved copies in collection
   `price-reports` (`#prices=s-<id>`, frozen). It reads tool `receipts`, collection `price-history`, which a database trigger
   fills in whenever a price is saved (`supabase/price-history.sql`). The history is NOT under tool `cookbook` on purpose:

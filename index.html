@@ -323,7 +323,7 @@ body.all-open{overflow:hidden;}
 <script src="tools/cookbook/timing.js"></script>
 <script src="tools/cookbook/prices.js"></script>
 <script src="tools/cookbook/nutrition.js"></script>
-<script src="tools/cookbook/shopping.js"></script>
+<script src="tools/cookbook/shopping.js?v=2026-12-23"></script>
 <script>
 const { site, esc } = Family;
 const $ = s => document.querySelector(s);
@@ -476,22 +476,28 @@ function drawMeals(recipes, plans) {
 }
 
 // The same id the Cookbook gives a ticked shopping item.
-const shopId = key => 'i_' + key.toLowerCase().replace(/[^a-z0-9æøåäöü]+/g, '-').slice(0, 80);
+const shopId = key => Cook.shopId(key);
 const SHOP_SHOW = 6;   // how many unticked things to list on the tile
 function drawShop(store, recipes, plans, ticks, extras) {
   // The next 7 days of planned dinners → the shopping list, without "Probably at home".
+  // Each item remembers which planned dinner it's for, so ticks reset themselves like in the
+  // Cookbook (see "ticks that reset themselves" in tools/cookbook/shopping.js).
   const to = addDays(TODAY, 6);
   const items = [];
-  Object.values(plans).filter(p => p.date >= TODAY && p.date <= to).sort((a, b) => a.date.localeCompare(b.date)).forEach(p => {
-    if (p.kind === 'recipe' && recipes[p.recipeId]) items.push({ recipe: recipes[p.recipeId], factor: 1 });
-    else if (p.kind === 'quick') items.push({ name: p.name, emoji: p.emoji });
+  Object.entries(plans).filter(([, p]) => p.date >= TODAY && p.date <= to).sort((a, b) => a[1].date.localeCompare(b[1].date)).forEach(([plan, p]) => {
+    if (p.kind === 'recipe' && recipes[p.recipeId]) items.push({ recipe: recipes[p.recipeId], factor: 1, plan });
+    else if (p.kind === 'quick') items.push({ name: p.name, emoji: p.emoji, plan });
   });
+  Cook.tidyShop(store, ticks, extras, plans, TODAY);
   const aisles = Cook.shoppingList(items).filter(a => a.id !== 'pantry');
+  const needFor = {};
+  aisles.forEach(a => a.items.forEach(it => { needFor[it.key] = it.plans || []; }));
+  const ticked = key => Cook.tickCovers(ticks[shopId(key)], needFor[key], plans);
   // Our own extras first (milk, nappies…), then the list in shop order.
   const rows = [
     ...Object.entries(extras).sort((a, b) => (a[1].ts || 0) - (b[1].ts || 0))
       .map(([id, x]) => ({ extra: id, text: x.text, done: !!x.checked })),
-    ...aisles.flatMap(a => a.items.map(it => ({ key: it.key, text: (it.amount ? it.amount + ' ' : '') + it.name, done: !!ticks[shopId(it.key)] }))),
+    ...aisles.flatMap(a => a.items.map(it => ({ key: it.key, text: (it.amount ? it.amount + ' ' : '') + it.name, done: ticked(it.key) }))),
   ];
   const left = rows.filter(r => !r.done);
   $('#shopCount').textContent = rows.length ? `${left.length} left →` : 'List →';
@@ -504,11 +510,13 @@ function drawShop(store, recipes, plans, ticks, extras) {
     ${rows.length && !left.length ? '<div class="quiet">✓ Everything’s in the trolley</div>' : ''}
     <form class="addline" id="shopAdd"><input maxlength="80" placeholder="Add something (milk, nappies…)" aria-label="Add to the shopping list"><button aria-label="Add">+</button></form>`;
   $('#tShop .body').querySelectorAll('[data-key]').forEach(b => b.onclick = () => {
-    const id = shopId(b.dataset.key);
-    if (ticks[id]) store.remove('shop', id); else store.set('shop', id, { checked: true, by: Family.me(), ts: Date.now() });
+    const key = b.dataset.key, id = shopId(key);
+    if (ticked(key)) store.remove('shop', id); else store.set('shop', id, Cook.newTick(needFor[key]));
   });
-  $('#tShop .body').querySelectorAll('[data-extra]').forEach(b => b.onclick = () =>
-    store.update('shopExtra', b.dataset.extra, { checked: !extras[b.dataset.extra].checked }));
+  $('#tShop .body').querySelectorAll('[data-extra]').forEach(b => b.onclick = () => {
+    const on = !extras[b.dataset.extra].checked;
+    store.update('shopExtra', b.dataset.extra, { checked: on, checkedTs: on ? Date.now() : null });
+  });
   $('#shopAdd').onsubmit = e => {
     e.preventDefault();
     const input = e.target.querySelector('input'), text = input.value.trim();

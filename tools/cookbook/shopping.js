@@ -160,8 +160,9 @@
           let name = r.name;
           const same = SAME.find(([re]) => re.test(key));
           if (same) key = name = same[1];
-          const e = byKey[key] = byKey[key] || { key, name, aisle: aisleOf(name, line), parts: {}, loose: false, from: [] };
+          const e = byKey[key] = byKey[key] || { key, name, aisle: aisleOf(name, line), parts: {}, loose: false, from: [], plans: [] };
           if (!e.from.includes(title)) e.from.push(title);
+          if (it.plan && !e.plans.includes(it.plan)) e.plans.push(it.plan);
           if (r.qty == null) { e.loose = true; continue; }
           const u = UNITS[r.unit] || ['', '', 1];
           e.parts[u[1]] = (e.parts[u[1]] || 0) + r.qty * u[2] * (it.factor || 1);
@@ -169,8 +170,9 @@
       } else if (it.name) {
         // A planned quick dinner: buy it as it is.
         const key = 'ready:' + keyOf(it.name);
-        const e = byKey[key] = byKey[key] || { key, name: it.name, emoji: it.emoji, aisle: 'ready', parts: {}, loose: false, from: [], count: 0 };
+        const e = byKey[key] = byKey[key] || { key, name: it.name, emoji: it.emoji, aisle: 'ready', parts: {}, loose: false, from: [], plans: [], count: 0 };
         e.count++;
+        if (it.plan && !e.plans.includes(it.plan)) e.plans.push(it.plan);
       }
     }
     const aisles = AISLES.map(([id, emoji, label]) => ({ id, emoji, label, items: [] }));
@@ -180,12 +182,59 @@
       if (e.parts.cup && e.parts.ml) { e.parts.ml += e.parts.cup * 240; delete e.parts.cup; }
       const amount = e.aisle === 'ready' ? (e.count > 1 ? `×${e.count}` : '')
         : Object.entries(e.parts).map(([u, v]) => showAmount(v, u)).join(' + ');
-      aisles.find(a => a.id === e.aisle).items.push({ key: e.key, name: e.name, emoji: e.emoji, amount, from: e.from });
+      aisles.find(a => a.id === e.aisle).items.push({ key: e.key, name: e.name, emoji: e.emoji, amount, from: e.from, plans: e.plans });
     }
     aisles.forEach(a => a.items.sort((x, y) => x.name.localeCompare(y.name)));
     return aisles.filter(a => a.items.length);
   }
 
+  /* ───────── ticks that reset themselves ─────────
+     A tick (collection `shop`, one row per thing) remembers WHICH planned dinners it was bought
+     for: { checked, by, ts, plans: ['planId', …] }. So:
+       • Onions ticked last week for Monday's dinner come back unticked when Thursday's dinner
+         needs onions too ("↻ needed again"), so nothing is skipped by mistake.
+       • What you bought on Saturday for the whole week stays ticked all week, so it isn't bought twice.
+     Ticks made before this (no `plans`) count for the dinners that were already planned when
+     they were ticked. Things we added ourselves (`shopExtra`) disappear 12 hours after they were
+     ticked: they were bought. Both the Cookbook and the home page use these. */
+  const HALF_DAY = 12 * 3600 * 1000;
+  const shopId = key => 'i_' + key.toLowerCase().replace(/[^a-z0-9æøåäöü]+/g, '-').slice(0, 80);
+
+  // Does this tick still cover everything the item is needed for? allPlans = id → plan.
+  function tickCovers(tick, need, allPlans) {
+    if (!tick) return false;
+    if (Array.isArray(tick.plans)) return (need || []).every(id => tick.plans.includes(id));
+    return (need || []).every(id => ((allPlans[id] || {}).ts || 0) <= (tick.ts || 0));
+  }
+  // What to save when someone ticks a thing.
+  const newTick = need => ({ checked: true, by: window.Family ? Family.me() : '', ts: Date.now(), plans: (need || []).slice() });
+
+  // Tidy up: ticks whose dinners are all in the past, and our own extras ticked over 12 hours ago.
+  // Runs on every redraw (on any device); `gone` stops the same row being removed twice.
+  const gone = new Set();
+  function tidyShop(store, ticks, extras, allPlans, today) {
+    const now = Date.now();
+    const WEEK = 7 * 24 * 3600 * 1000;
+    Object.entries(ticks || {}).forEach(([id, t]) => {
+      const aWeek = now - (t.ts || 0) > WEEK;
+      // Every dinner it was bought for is over. (A dinner we can't find, because it was taken off
+      // the plan, counts as over once the tick is a week old.) An old-style tick is kept a week.
+      const old = Array.isArray(t.plans) && t.plans.length
+        ? t.plans.every(p => allPlans[p] ? allPlans[p].date < today : aWeek)
+        : aWeek;
+      if (old && !gone.has('s' + id)) { gone.add('s' + id); store.remove('shop', id); }
+    });
+    Object.entries(extras || {}).forEach(([id, x]) => {
+      if (x.checked && now - (x.checkedTs || x.ts || 0) > HALF_DAY && !gone.has('x' + id)) { gone.add('x' + id); store.remove('shopExtra', id); }
+    });
+  }
+
   C.shoppingList = shoppingList;
   C.readLine = readLine;
+  C.aisleOf = aisleOf;
+  C.AISLES = AISLES;
+  C.shopId = shopId;
+  C.tickCovers = tickCovers;
+  C.newTick = newTick;
+  C.tidyShop = tidyShop;
 })();
