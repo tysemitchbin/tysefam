@@ -135,6 +135,11 @@ code readable and commented for a non-expert.
   recipeId?, name?}`; ✨ fill picks by protein/fibre goals, variety and leftovers rate. `#shop` builds the shopping
   list from the plan with `shopping.js` (`Cook.shoppingList`: amounts combined, grouped by aisle, cupboard items
   folded); ticks in collection `shop` (id = item key), own items in `shopExtra`. The log box suggests planned dinners first.
+  `#prices` (`price-report.js`, `PriceReport.show`) reports how grocery prices move: the same thing in the same shop,
+  per kg/l/piece, for a period or a month (`#prices=2026-12`, one per month by itself), plus saved copies in collection
+  `price-reports` (`#prices=s-<id>`, frozen). It reads tool `receipts`, collection `price-history`, which a database trigger
+  fills in whenever a price is saved (`supabase/price-history.sql`). The history is NOT under tool `cookbook` on purpose:
+  `Family.store()` loads at most 1000 rows per tool. Price ids end in the shop (`smor--rema-1000`; the database adds it).
   Shelf arrangement, search, ticks and the cooking timer are per device.
   `tools/cookbook/claude-skill/cookbook-recipes/SKILL.md` is a claude.ai skill that makes Claude write
   recipes in the layout `parseText` reads best; update it if the paste format changes.
