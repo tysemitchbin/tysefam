@@ -135,12 +135,13 @@
     return { per, first: F.addMonths(t.start.slice(0, 7), 1), saved: sum(per, x => x.saved), monthly: per.length ? sum(per, x => x.saved) / per.length : 0, thisMonth: cost(D.now) };
   }
 
-  /* Only big shifts: at least 1% of an ordinary month, every month. */
+  /* Only big shifts: at least 1% of an ordinary month, every month. `key` is what "Got it" remembers it by. */
   function warnings(D, W) {
     const out = [], worth = W.spent * 0.01;
+    if (W.weeks != null && W.weeks < 4) out.push({ kind: 'cushion', key: 'cushion', month: Infinity });
     D.accounts.filter(a => a.loan && !a.closed && a.balance < 0).forEach(a => {
       const p = loanPayments(D, a.id), last = p[p.length - 1], old = last && p.filter(l => l.date <= F.addDays(last.date, -140)).pop();
-      if (old && last.amt - old.amt >= worth && last.amt < old.amt * 1.5) out.push({ kind: 'loan', name: a.name, from: old.amt, to: last.amt, since: old.date, month: last.amt - old.amt });
+      if (old && last.amt - old.amt >= worth && last.amt < old.amt * 1.5) out.push({ kind: 'loan', key: 'loan:' + a.id, name: a.name, from: old.amt, to: last.amt, since: old.date, month: last.amt - old.amt });
     });
     // A steady category that has clearly risen. Bills with seasons must also be above the same months last year.
     const full = F.monthsBetween(D.first, F.addMonths(D.now, -1)), late = full.slice(-2), before = full.slice(-8, -2);
@@ -150,14 +151,21 @@
       if (b.filter(x => x > 0).length < b.length || F.sd(b) / mean(b) > 0.35 || Math.min(...late.map(at)) <= was) return;
       if (is - was < worth || is < was * 1.15) return;
       if (ly.every(m => full.includes(m) && at(m) > 0) && is < mean(ly.map(at)) * 1.1) return;
-      out.push({ kind: 'cat', name: c.name, id: c.id, from: was, to: is, month: is - was });
+      out.push({ kind: 'cat', key: 'cat:' + c.id, name: c.name, id: c.id, from: was, to: is, month: is - was });
     });
     for (const [payee, ls] of groupBy(D.lines.filter(l => l.kind === 'income' && l.date > F.addDays(D.today, -365) && l.date <= D.today), l => l.payee)) {
       const last = ls[ls.length - 1].date, seen = new Set(ls.map(l => l.m)).size, quiet = F.daysApart(last, D.today);
-      if (seen >= 4 && quiet > 62 && sum(ls, l => l.amt) / 12 >= worth) out.push({ kind: 'income', name: payee, last, month: sum(ls, l => l.amt) / 12 });
+      if (seen >= 4 && quiet > 62 && sum(ls, l => l.amt) / 12 >= worth) out.push({ kind: 'income', key: 'income:' + payee, name: payee, last, month: sum(ls, l => l.amt) / 12 });
     }
     return out.sort((a, b) => b.month - a.month);
   }
+
+  /* "Got it" hides a warning until something new happens: the payment or category goes up again, or a payer that
+     had stopped pays and stops once more. A thin cushion is worth repeating, so that one comes back after 30 days.
+     s = what was remembered when it was dismissed: {day, to, last}. */
+  const remember = (w, today) => ({ day: today, to: w.to, last: w.last });
+  const dismissed = (w, s, today) => !!s && (w.kind === 'cushion' ? F.daysApart(s.day, today) < 30 : w.kind === 'income' ? w.last === s.last
+    : w.kind === 'loan' ? w.to <= s.to + 0.5 : w.to <= s.to * 1.1);
 
   // Small habits: bought often, but together hardly a dent in the year.
   function small(W) {
@@ -172,9 +180,9 @@
 
   function draw(H) {
     const { D, S, esc, num, money, signed, mon, card, cols, table, chart, tile, tiles, later, open, redraw, BLUE, ORANGE, GREY } = H;
-    // {roles, aims, n, doing: {move id: {start, title, base, aim, measure}}, no: [move ids]}
+    // {roles, aims, n, doing: {move id: {start, title, base, aim, measure}}, no: [move ids], seen: {warning key: what remember() gives}}
     const KEY = 'finances_matters:' + D.plan.id;
-    if (!S.matters || S.matters.key !== KEY) { let c = {}; try { c = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { /* private window: fine */ } S.matters = { roles: {}, aims: {}, n: 6, doing: {}, no: [], ...c, key: KEY }; }
+    if (!S.matters || S.matters.key !== KEY) { let c = {}; try { c = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { /* private window: fine */ } S.matters = { roles: {}, aims: {}, n: 6, doing: {}, no: [], seen: {}, ...c, key: KEY }; }
     const C = S.matters, save = () => { try { localStorage.setItem(KEY, JSON.stringify(C)); } catch (e) { /* private window: just for this visit */ } redraw(); };
     const W = work(D, C.roles, C.n);
     if (!W) return card('What matters', '', '<p class="note">This needs at least one full month of history. Until then, the other tabs show what there is.</p>');
@@ -200,11 +208,13 @@
         <p class="dim">Started ${day(t.start)}.${t.measure.loan ? ` The payment is ${money(r.thisMonth)} now.` : ` ${money(Math.max(0, r.thisMonth))} so far this month${t.aim ? `, aiming for ${money(t.aim)}` : ''}.`}</p><button type="button" class="mini" data-stop="${esc(id)}">Stop following</button></div></li>`;
     });
 
-    const warnHtml = [
-      ...(W.weeks != null && W.weeks < 4 ? [`<b>Little to fall back on.</b> The cash that’s truly yours covers ${W.yours > 0 ? `about ${num(W.weeks, 1)} weeks` : 'nothing'} of ordinary spending.`] : []),
-      ...warn.map(w => w.kind === 'loan' ? `<b>${esc(w.name)}</b> costs ${money(w.month)} more a month than on ${day(w.since)}: ${num(w.from)} → ${num(w.to)}. That’s ${money(w.month * 12)} a year.`
+    const warnText = w => w.kind === 'cushion' ? `<b>Little to fall back on.</b> The cash that’s truly yours covers ${W.yours > 0 ? `about ${num(W.weeks, 1)} weeks` : 'nothing'} of ordinary spending.`
+        : w.kind === 'loan' ? `<b>${esc(w.name)}</b> costs ${money(w.month)} more a month than on ${day(w.since)}: ${num(w.from)} → ${num(w.to)}. That’s ${money(w.month * 12)} a year.`
         : w.kind === 'cat' ? `<b>${esc(w.name)}</b> has gone from about ${num(w.from)} to ${num(w.to)} a month. That’s ${money(w.month * 12)} a year if it stays.`
-          : `<b>${esc(w.name)}</b> hasn’t paid since ${day(w.last)}. It brought in about ${money(w.month)} a month over the past year.`)];
+          : `<b>${esc(w.name)}</b> hasn’t paid since ${day(w.last)}. It brought in about ${money(w.month)} a month over the past year.`;
+    const gone = warn.filter(w => dismissed(w, C.seen[w.key], D.today)), fresh = warn.filter(w => !gone.includes(w)), item = (w, back) => `<li>${warnText(w)} <button type="button" class="mini" data-${back ? 'unsee' : 'seen'}="${esc(w.key)}">${back ? 'Bring back' : 'Got it'}</button></li>`;
+    const goneHtml = gone.length ? `<details class="gone"${S.goneOpen ? ' open' : ''}><summary>Show dismissed (${gone.length})</summary><ul class="finds">${gone.map(w => item(w, true)).join('')}</ul></details>` : '';
+    const warnHtml = fresh.length ? `<section class="card warn"><h3>⚠️ Worth knowing</h3><p class="note">“Got it” hides one until something new happens.</p><ul class="finds">${fresh.map(w => item(w)).join('')}</ul>${goneHtml}</section>` : goneHtml;
 
     /* 1 · the real month */
     const line = (name, v, cls = '') => `<tr class="${cls}"><td class="w">${name}</td><td class="n">${signed(v)}</td></tr>`;
@@ -230,6 +240,7 @@
     later.push(() => {
       const box = document.getElementById('matters');
       box.querySelector('#roles').ontoggle = e => { S.rolesOpen = e.target.open; };
+      const gone = box.querySelector('.gone'); if (gone) gone.ontoggle = () => { S.goneOpen = gone.open; };
       box.onchange = e => {
         const t = e.target, d = t.dataset;
         if (d.role) { const c = W.cats.find(x => x.id === d.role); if (t.value === c.guess) delete C.roles[c.id]; else C.roles[c.id] = t.value; }
@@ -243,13 +254,15 @@
         const d = e.target.dataset;
         if (d.do) { const x = all.find(y => y.id === d.do), p = document.createElement('p'); p.innerHTML = SAY[x.kind](x).title; C.doing[x.id] = { start: D.today, title: p.textContent, base: x.base, aim: x.aim, measure: x.measure }; save(); }
         else if (d.no) { C.no.push(d.no); save(); }
+        else if (d.seen) { C.seen[d.seen] = remember(warn.find(w => w.key === d.seen), D.today); save(); }
+        else if (d.unsee) { delete C.seen[d.unsee]; save(); }
         else if (d.stop) { if (confirm('Stop following this? Its result so far is forgotten.')) { delete C.doing[d.stop]; save(); } }
         else if (d.back !== undefined) { C.no = []; save(); }
         else if (d.small) open({ cat: d.small, from: W.year[0] });
       };
     });
 
-    return `<div id="matters">${warnHtml.length ? `<section class="card warn"><h3>⚠️ Worth knowing</h3><ul class="finds">${warnHtml.map(x => `<li>${x}</li>`).join('')}</ul></section>` : ''}
+    return `<div id="matters">${warnHtml}
       ${cols(real, yours)}
       ${card('Moves that would make a difference', 'Biggest first. Change an aim to see what it’s worth.', (free.length ? `<ol class="moves">${free.slice(0, 5).map(moveHtml).join('')}</ol>` : '<p class="note">Nothing big left to suggest right now.</p>')
         + (tiny.list.length ? `<p class="note"><b>Not worth your energy:</b> ${tiny.list.map(c => `<button type="button" class="mini" data-small="${esc(c.name)}">${esc(c.name)}</button>`).join(', ')}. Together about ${money(tiny.year)} a year, ${H.pct(tiny.share)} of your ordinary spending.</p>` : '')
@@ -258,6 +271,6 @@
       ${cols(trend, onceCard)}${roles}</div>`;
   }
 
-  const api = { draw, work, moves, result, warnings, small, guessRole };
+  const api = { draw, work, moves, result, warnings, remember, dismissed, small, guessRole };
   if (typeof module !== 'undefined') module.exports = api; else root.FinMatters = api;
 })(typeof window !== 'undefined' ? window : globalThis);
