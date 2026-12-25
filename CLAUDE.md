@@ -103,6 +103,12 @@ code readable and commented for a non-expert.
   Machine (many sites block cloud servers), reads schema.org Recipe JSON-LD, or sends back the page text.
   `guess.js` (`window.Cook`) reads pasted text and guesses meal, main protein, cuisine, time, difficulty,
   cost and labels by keyword spotting (English + Norwegian); the edit box shows the guesses before saving.
+  The site's own notes and tips aren't in the JSON-LD, so `recipes/notes.ts` reads them off the page (WP Recipe Maker,
+  Tasty Recipes, else a "Notes"/"Tips" heading); saved as `recipeNotes` ("Recipe notes"), apart from the family's own
+  `notes` ("Our notes"). A saved recipe with a link and no `recipeNotes` has a "Get notes from the site" button.
+  `search.js` (`Cook.searchRecipes(entries, query)`) is the one search for the big box, the log box and the plan box:
+  plurals, accents and typos forgiven, best match first (title, then kind of dish, ingredients, notes).
+  Logged cook times (`cooked[].min`) are changed with `timeBtn`/`editTime` wherever a logged cook is listed.
   Category ids in `Cook.CATS` are what's saved, so don't rename them. Parts of a dish (the meat, the
   sauce, the rice) are heading lines ending in ":" inside `ingredients`/`steps`; `Cook.parts()` pairs them
   up, the recipe page has a button per part and the edit box a box per part (steps keep cooking order);

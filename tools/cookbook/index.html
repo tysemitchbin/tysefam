@@ -29,7 +29,9 @@
 
      Saved in Family.store('cookbook'):
        recipes → { title, source, image, description, servings, prepMin, cookMin, totalMin,
-                   ingredients: [lines], steps: [lines], notes,
+                   ingredients: [lines], steps: [lines],
+                   notes        our own notes,
+                   recipeNotes  the notes and tips that came with the recipe (from the site or the pasted text),
                    meal, protein, cuisine, difficulty   (ids from Cook.CATS in guess.js),
                    priceNok   what the whole dish costs, only if someone typed it in (otherwise
                               prices.js works it out; its kr decides the Cost group),
@@ -58,7 +60,8 @@
      that recipe, or else our estimate (timing.js) adjusted by how your logged cooks compare with it.
      A line ending in ":" in ingredients or steps ("The sauce:") starts a PART of the dish; the recipe
      page has a button per part (the meat, the sauce, the rice) showing just its ingredients and steps.
-     How the book is sorted, search and ticked-off ingredients stay on this device only.
+     Search (the big box, the log box and the plan box) is in search.js.
+     How the book is sorted and ticked-off ingredients stay on this device only.
 ═════════════════════════════════════════════════════════════════ -->
 
 <link rel="stylesheet" href="../../shared/family.css">
@@ -74,6 +77,7 @@ textarea.field{width:100%;resize:vertical;line-height:1.4;}
 .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;}
 .msg{font-weight:700;font-size:.9rem;color:var(--ink-soft);}
 .msg.bad{color:var(--peach-deep);}
+.timebtn{white-space:nowrap;font-size:.85rem;}
 .linkbtn{border:none;background:none;color:var(--meadow-deep);font-weight:800;text-decoration:underline;padding:4px;}
 
 /* tabs under the title */
@@ -536,6 +540,7 @@ dialog .field{width:100%;}
     <div id="edParts" style="display:flex;flex-direction:column;gap:10px"></div>
     <button type="button" class="btn ghost sm" id="edAddPart" style="align-self:flex-start">➕ Add a part (e.g. the meat, the sauce, the rice)</button>
     <label>About it (optional)<textarea class="field" name="description" rows="2" maxlength="800"></textarea></label>
+    <label>Recipe notes (optional): tips that came with the recipe<textarea class="field" name="recipeNotes" rows="3" placeholder="Filled in from the site when it has some"></textarea></label>
     <label>Our notes (optional)<textarea class="field" name="notes" rows="3" placeholder="Less chilli for the little one, doubles well…"></textarea></label>
     </div>
     <div class="dlg-acts">
@@ -633,7 +638,8 @@ dialog .field{width:100%;}
 
 <script src="../../site.js"></script>
 <script src="../../shared/family.js"></script>
-<script src="guess.js"></script>
+<script src="guess.js?v=2026-12-25"></script>
+<script src="search.js?v=2026-12-25"></script>
 <script src="timing.js"></script>
 <script src="prices.js"></script>
 <script src="nutrition.js"></script>
@@ -745,15 +751,12 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 const lastCooked = r => (r.cooked || []).map(cookedDay).sort().pop() || '';
 
 /* ───────── settings remembered on this device ───────── */
-const F = Object.assign({ q: '', shelf: 'meal', sort: 'az' },
-  (() => { try { return JSON.parse(localStorage.getItem('cookbook:view')) || {}; } catch (e) { return {}; } })());
+const F = Object.assign({ shelf: 'meal', sort: 'az' },
+  (() => { try { return JSON.parse(localStorage.getItem('cookbook:view')) || {}; } catch (e) { return {}; } })(),
+  { q: '' });   // the search always starts empty, so an old one can't hide half the book
 const saveView = () => { try { localStorage.setItem('cookbook:view', JSON.stringify(F)); } catch (e) { /* private window */ } };
 
-function searchMatch(r, q) {
-  const hay = [r.title, r.description, r.notes, ...(r.ingredients || []), ...(r.tags || []),
-    ...['meal', 'protein', 'cuisine'].map(k => Cook.find(k, r[k])?.label)].join(' ').toLowerCase();
-  return q.toLowerCase().split(/\s+/).filter(Boolean).every(w => hay.includes(w));
-}
+function clearSearch() { F.q = ''; $('#q').value = ''; }
 const SORTS = {
   new: (a, b) => (b[1].ts || 0) - (a[1].ts || 0),
   az: (a, b) => (a[1].title || '').localeCompare(b[1].title || ''),
@@ -873,6 +876,8 @@ let pageSegs = '';       // which page that is (so clearing the search goes back
 
 /* ───────── draw the book ───────── */
 function showShelf(segText) {
+  // Going to another page of the book (say from a label on a recipe) ends the search.
+  if (segText != null && segText !== pageSegs) clearSearch();
   pageSegs = segText ?? pageSegs;
   const box = $('#shelf');
   const all = Object.entries(recipes);
@@ -886,7 +891,7 @@ function showShelf(segText) {
     if (on && row) row.scrollLeft = Math.max(0, on.offsetLeft - 24);
     box.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
     // A new way of sorting starts again from the contents page.
-    F.shelf = b.dataset.k; saveView();
+    F.shelf = b.dataset.k; clearSearch(); saveView();
     if (location.hash.length > 1) location.hash = ''; else showShelf('');
   }); };
 
@@ -896,16 +901,16 @@ function showShelf(segText) {
     pageList = []; wireTop(); return;
   }
 
-  // Searching: the matching recipes, A to Z.
+  // Searching: the matching recipes, best match first (equally good ones A to Z).
   if (F.q.trim()) {
-    const list = all.filter(([, r]) => searchMatch(r, F.q)).sort(SORTS.az);
+    const list = Cook.searchRecipes(all.sort(SORTS.az), F.q);
     pageList = list;
     box.innerHTML = frame(`<div class="bk-head"><div class="bk-crumbs">🔍 Search</div>
-        <h2 class="bk-title">“${esc(F.q.trim())}”</h2><div class="bk-sub">${list.length} recipe${list.length === 1 ? '' : 's'} match</div></div>
+        <h2 class="bk-title">“${esc(F.q.trim())}”</h2><div class="bk-sub">${list.length} recipe${list.length === 1 ? '' : 's'} match${list.length === 1 ? 'es' : ''}${list.length > 1 ? ' · best match first' : ''}</div></div>
       ${list.map(bookLine).join('') || '<div class="bk-empty">Nothing matches. Try another word.</div>'}`,
       sideTabs(null, { button: 'bkClear', label: 'Clear search' }), list.length > 8);
     wireTop();
-    $('#bkClear').onclick = () => { F.q = ''; $('#q').value = ''; saveView(); showShelf(); };
+    $('#bkClear').onclick = () => { clearSearch(); showShelf(); };
     return;
   }
 
@@ -940,7 +945,7 @@ function showShelf(segText) {
   $('#bookPick').onclick = () => $('#surprise').onclick();
 }
 $('#q').value = F.q;
-$('#q').oninput = e => { F.q = e.target.value; saveView(); showShelf(); };
+$('#q').oninput = e => { F.q = e.target.value; showShelf(); };
 // 🎲 picks a random recipe from the page you're on (or from them all).
 $('#surprise').onclick = () => {
   const ids = pageList.length ? pageList.map(([id]) => id) : Object.keys(recipes);
@@ -1011,10 +1016,42 @@ function cookStats(r, id) {
     <details class="hist"><summary>Every time we made it (${n})</summary>
       ${(r.cooked || []).map((c, i) => [c, i]).sort((a, b) => cookedDay(b[0]).localeCompare(cookedDay(a[0]))).map(([c, i]) => `
         <div class="histrow"><span style="flex:1">${esc(fmtDay(cookedDay(c)))} · ${WEEKDAYS[keyDate(cookedDay(c)).getDay()]}</span>
-          ${c.min ? `<span class="mini">⏱️ ${fmtMin(c.min)}</span>` : `<button class="linkbtn" data-addmin="${i}" title="How long did it take?">＋ time</button>`}
+          ${timeBtn(id, i, c.min)}
           <span class="who-pill">${esc(c.by || '?')}</span><button class="del" data-uncook="${i}" title="Remove this one">✕</button></div>`).join('')}
     </details>`;
 }
+
+/* ───────── how long a logged cook took: add, change or clear it ─────────
+   The little ⏱️ button is on the recipe page, in the 🗓️ log and in the Log a meal box.
+   k = which entry in the recipe's `cooked` list. */
+const timeBtn = (id, k, min) => `<button type="button" class="linkbtn timebtn" data-timeof="${esc(id)}" data-k="${k}"
+  title="${min ? 'Change how long it took' : 'How long did it take?'}">${min ? '⏱️ ' + fmtMin(min) : '＋ time'}</button>`;
+async function editTime(id, k) {
+  const c = (recipes[id]?.cooked || [])[k];
+  if (!c) return;
+  const typed = prompt(`How long did it take on ${fmtDay(cookedDay(c))}, from starting to food on the table?\nMinutes (75) or hours (1 h 15 min).${c.min ? ' Leave it empty to remove the time.' : ''}`, c.min || '');
+  if (typed == null) return;                       // Cancel
+  const text = typed.trim();
+  const min = !text ? 0 : /^\d+([.,]\d+)?$/.test(text) ? Math.round(+text.replace(',', '.')) : Cook.parseDuration(text);
+  if (text && !(min > 0 && min <= 1440)) { toast('🤔 That doesn’t look like a time. Try 75, or 1 h 15 min.'); return; }
+  // Find the entry again: someone else may have logged or removed one while the question was open.
+  const now = recipes[id]?.cooked || [];
+  const at = now[k] && now[k].ts === c.ts && cookedDay(now[k]) === cookedDay(c) ? k : now.findIndex(x => x.ts === c.ts && cookedDay(x) === cookedDay(c));
+  if (at < 0) return;
+  await store.update('recipes', id, { cooked: now.map((x, n) => {
+    if (n !== at) return x;
+    const changed = Object.assign({}, x, { min });
+    if (!min) delete changed.min;
+    return changed;
+  }) });
+}
+// Any ⏱️ button on the page (the lists are redrawn all the time, so this listens in one place).
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-timeof]');
+  if (!b) return;
+  await editTime(b.dataset.timeof, +b.dataset.k);
+  if (logDlg.open) setTimeout(drawLogDay, 300);
+});
 
 /* ───────── the cooking timer (on this device; survives closing the page) ───────── */
 const TIMER_KEY = 'cookbook:timers';
@@ -1214,6 +1251,8 @@ function showRecipe(id) {
         ${steps || pick >= 0 && `<div class="empty">No separate steps for this part: see 📋 All parts.</div>` || `<div class="empty">No steps written down.${src ? ` <a href="${esc(src)}" target="_blank" rel="noopener noreferrer">See the original ↗</a>` : ''}</div>`}
       </div>
     </div>
+    ${r.recipeNotes ? `<div class="card"><h3>💡 Recipe notes</h3><div class="notes">${esc(r.recipeNotes)}</div></div>`
+      : src ? `<div class="card"><button type="button" class="btn ghost sm" id="rvGetNotes">💡 Get notes from the site</button> <span class="mini">Tips the site wrote with the recipe, if it has any.</span></div>` : ''}
     ${r.notes ? `<div class="card"><h3>📝 Our notes</h3><div class="notes">${esc(r.notes)}</div></div>` : ''}
     <div class="card"><h3>📊 When we make it</h3>${cookStats(r, id)}</div>`);
   box.innerHTML = page.html;
@@ -1226,6 +1265,17 @@ function showRecipe(id) {
   box.querySelectorAll('[data-tick]').forEach(el => el.onclick = () => { tk[el.dataset.tick] = !tk[el.dataset.tick]; showRecipe(id); });
   box.querySelector('#rvFav').onclick = () => store.update('recipes', id, { favs: Object.assign({}, r.favs, { [me]: !(r.favs || {})[me] }) });
   box.querySelector('#rvCooked').onclick = () => { logOpen = !logOpen; showRecipe(id); };
+  const getNotes = box.querySelector('#rvGetNotes');
+  if (getNotes) getNotes.onclick = async () => {
+    getNotes.disabled = true; getNotes.textContent = '📡 Reading the page…';
+    try {
+      const out = await Family.call('recipes', 'import', { url: src });
+      const found = out.recipe?.notes || '';
+      if (found) { await store.update('recipes', id, { recipeNotes: found }); toast('💡 Notes added'); return; }
+      toast('🤷 No notes found on that page');
+    } catch (e) { toast(e.message === 'not_family' ? 'Please sign in again.' : '😕 ' + e.message); }
+    getNotes.disabled = false; getNotes.textContent = '💡 Get notes from the site';
+  };
   box.querySelector('#rvPlan').onclick = () => openDayPicker(id);
   box.querySelector('#rvPlanTop').onclick = () => openDayPicker(id);
   box.querySelector('#rvSend').onclick = () => sendText(recipeText(r, serves, factor));
@@ -1254,12 +1304,6 @@ function showRecipe(id) {
     if ('wakeLock' in navigator && !wake) await setWake(true);   // keep the screen on while cooking
     showRecipe(id);
   };
-  box.querySelectorAll('[data-addmin]').forEach(b => b.onclick = () => {
-    const i = +b.dataset.addmin;
-    const min = Math.round(+prompt(`How many minutes did it take on ${fmtDay(cookedDay(cooked[i]))}? (from starting to food on the table)`));
-    if (!(min > 0 && min <= 1440)) return;
-    store.update('recipes', id, { cooked: cooked.map((c, k) => k === i ? Object.assign({}, c, { min }) : c) });
-  });
   box.querySelectorAll('[data-uncook]').forEach(b => b.onclick = () => {
     const i = +b.dataset.uncook;
     if (!confirm(`Remove ${fmtDay(cookedDay(cooked[i]))} from the times we made it?`)) return;
@@ -1304,7 +1348,8 @@ function recipeText(r, serves, factor) {
       out.push(...heading(p), ...p.steps.map((it, n) => (n + 1) + '. ' + it.line));
     });
   }
-  if (r.notes) out.push('', 'NOTES', r.notes);
+  const notes = [r.recipeNotes, r.notes].filter(Boolean);
+  if (notes.length) out.push('', 'NOTES', ...notes);
   const src = safeUrl(r.source);
   if (src) out.push('', 'Original: ' + src);
   return out.join('\n');
@@ -1568,11 +1613,11 @@ async function logNow(t) {
   toast(`✓ ${t.kind === 'leftovers' ? '🥡 ' : ''}${short} · ${when}`, undo);
 }
 
-// The list of recipes to pick from: recently made first, filtered by the search box. One tap logs.
+// The list of recipes to pick from: recently made first, or the best matches when searching. One tap logs.
 function drawPick() {
   const q = $('#logSearch').value.trim();
-  const list = Object.entries(recipes).filter(([, r]) => !q || searchMatch(r, q))
-    .sort((a, b) => lastCooked(b[1]).localeCompare(lastCooked(a[1])) || (a[1].title || '').localeCompare(b[1].title || ''))
+  const list = Cook.searchRecipes(Object.entries(recipes)
+    .sort((a, b) => lastCooked(b[1]).localeCompare(lastCooked(a[1])) || (a[1].title || '').localeCompare(b[1].title || '')), q)
     .slice(0, 40);
   $('#logPick').innerHTML = list.length ? list.map(([id, r]) => `
     <button type="button" class="pick" data-pick="${esc(id)}">
@@ -1633,6 +1678,7 @@ function drawLogDay() {
   $('#logDay').innerHTML = list.length ? `<div class="sub">Already logged for ${esc(day === todayKey() ? 'today' : dayWord(day, 'lunch'))}</div>` + list.map((e, i) => {
     const d = dinnerInfo(e);
     return `<div class="histrow"><span style="flex:1"><span class="slotpill">${SLOTS[e.slot].emoji} ${SLOTS[e.slot].label}</span> ${d.emoji} ${esc(d.name)} <span class="mini">${esc(KINDS[e.kind]?.label || '')}</span></span>
+      ${e.kind === 'cooked' ? timeBtn(e.id, e.k, e.min) : ''}
       <span class="who-pill">${esc(whoText(e) || e.by)}</span><button type="button" class="del" data-undo="${i}" title="Remove" aria-label="Remove">✕</button></div>`;
   }).join('') : '';
   $('#logDay').querySelectorAll('[data-undo]').forEach(b => b.onclick = () => {
@@ -1899,9 +1945,9 @@ const NEW_DAYS = 14;
 const isNew = r => r.ts && Date.now() - r.ts < NEW_DAYS * 864e5;
 function drawPlanPick() {
   const q = $('#planSearch').value.trim();
-  const list = Object.entries(recipes).filter(([, r]) => !q || searchMatch(r, q))
+  const list = Cook.searchRecipes(Object.entries(recipes)
     .sort(([, a], [, b]) => (isNew(b) - isNew(a)) || (isNew(a) && isNew(b) ? b.ts - a.ts : 0)
-      || (b.cooked || []).length - (a.cooked || []).length || (a.title || '').localeCompare(b.title || ''));
+      || (b.cooked || []).length - (a.cooked || []).length || (a.title || '').localeCompare(b.title || '')), q);
   $('#planPick').innerHTML = list.length ? list.map(([id, r]) => {
     const n = perServing(r);
     return `<button type="button" class="pick" data-pp="${esc(id)}"><span>${recipeEmoji(r)} ${esc(r.title)}${isNew(r) ? ' <span class="mini">✨ New</span>' : ''}</span>${nutChip(n.protein, 'protein')}</button>`;
@@ -2118,7 +2164,7 @@ function showCalendar(month) {
           ${withF.length ? `<div class="stat"><b>${nutChip(avg(withF, 'fiber'), 'fiber')}</b><span>fibre per dinner, on average</span></div>` : ''}
         </div>
         ${entries.slice().reverse().map(e => { const di = dinnerInfo(e); return dinnerRow(di,
-          `${calSlot === 'all' || e.slot !== 'dinner' ? `<span class="slotpill">${SLOTS[e.slot].emoji} ${SLOTS[e.slot].label}</span>` : ''}${e.slot === 'dinner' ? nutChip(di.protein, 'protein') + nutChip(di.fiber, 'fiber') : ''}<span class="mini">${esc(KINDS[e.kind]?.label || '')}</span><span class="who-pill">${esc(whoText(e) || e.by)}</span>`,
+          `${calSlot === 'all' || e.slot !== 'dinner' ? `<span class="slotpill">${SLOTS[e.slot].emoji} ${SLOTS[e.slot].label}</span>` : ''}${e.slot === 'dinner' ? nutChip(di.protein, 'protein') + nutChip(di.fiber, 'fiber') : ''}<span class="mini">${esc(KINDS[e.kind]?.label || '')}</span>${e.kind === 'cooked' ? timeBtn(e.id, e.k, e.min) : ''}<span class="who-pill">${esc(whoText(e) || e.by)}</span>`,
           `${WEEKDAYS[keyDate(e.day).getDay()].slice(0, 3)} ${keyDate(e.day).getDate()} ${MONTHS[m - 1]}`); }).join('')}`
         : `<div class="empty"><span class="big">🗓️</span>No ${plural(2)} logged in ${MONTH_NAMES[m - 1]} yet. Tap <b>🍽️ Log a meal</b> or a day above.</div>`}
     </div>`;
@@ -2518,6 +2564,7 @@ async function addFromPaste() {
         if (meta.title) draft.title = meta.title.replace(/\s*[|–—-]\s*[^|–—-]{2,40}$/, '');   // drop " | Site name"
         draft.image = meta.image || '';
         draft.description = meta.description || draft.description;
+        draft.notes = meta.notes || '';   // from the page text, "notes" could run on into the comments
       }
       draft.source = out.source || link;
       if (!draft.ingredients.length && !draft.steps.length) {
@@ -2539,7 +2586,12 @@ async function addFromPaste() {
     }
   }
   say('');
+  // Notes that came with a recipe are kept apart from our own. (Notes from a site can be long and chatty,
+  // "make it vegan by…", so they don't count when guessing the labels.)
+  draft.recipeNotes = draft.notes || '';
+  if (link) draft.notes = '';
   Object.assign(draft, Cook.guess(draft));
+  draft.notes = '';
   if (!note) note = '✨ Sorted for you. Check it looks right, then save.';
   openEditor(draft, null, note, bad);
 }
@@ -2592,7 +2644,7 @@ function openEditor(r, id, note, bad) {
   $('#edNote').textContent = note || '';
   $('#edNote').className = 'guessnote' + (bad ? ' bad' : '');
   $('#edDel').hidden = !id;
-  for (const k of ['title', 'source', 'image', 'servings', 'description', 'notes']) form[k].value = r[k] || '';
+  for (const k of ['title', 'source', 'image', 'servings', 'description', 'recipeNotes', 'notes']) form[k].value = r[k] || '';
   for (const k of ['prepMin', 'cookMin', 'totalMin']) form[k].value = r[k] || '';
   form.priceNok.value = r.priceNok || '';
   form.proteinG.value = r.proteinG ?? '';
@@ -2751,6 +2803,7 @@ function readForm() {
     fiberG: form.fiberG.value === '' ? null : Math.max(0, Math.round(+form.fiberG.value)),
     kcal: form.kcal.value === '' ? null : Math.max(0, Math.round(+form.kcal.value)),
     description: form.description.value.trim(),
+    recipeNotes: form.recipeNotes.value.trim(),
     notes: form.notes.value.trim(),
     meal: form.meal.value, protein: form.protein.value, cuisine: form.cuisine.value,
     difficulty: form.difficulty.value, cost: null,   // cost now comes from the kr price

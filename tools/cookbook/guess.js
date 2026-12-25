@@ -671,7 +671,7 @@
       totalMin: s.totalMin || null,
       ingredients: tidyIngredients(s.ingredients || []),
       steps: tidySteps(s.steps || [], { fromSite: true }),
-      notes: '',
+      notes: s.notes || '',
       cuisineNames: s.cuisine || [],
       category: s.category || [],
       keywords: s.keywords || [],

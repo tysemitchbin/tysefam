@@ -3,11 +3,12 @@
 // recipe link the page asks this function to fetch it.
 //
 // Route (under /functions/v1/recipes/), signed-in family members only:
-//   POST import   { url }   →   { recipe: { title, image, ingredients, steps, … } }
+//   POST import   { url }   →   { recipe: { title, image, ingredients, steps, notes, … } }
 //
 // How it reads a recipe page:
 //   1. Almost every recipe site hides a tidy copy of the recipe in the page for Google
 //      (a <script type="application/ld+json"> block with "@type": "Recipe"). We use that.
+//      It has no notes in it, so those are read off the page itself (notes.ts).
 //   2. If there isn't one, we send back the page's plain text instead, and the Cookbook page
 //      picks out the ingredients and steps the same way it does for pasted text.
 // Sorting into cost / difficulty / protein / cuisine happens on the page (tools/cookbook/guess.js),
@@ -21,6 +22,7 @@
 // Only the recipe's web address is sent to b and c, nothing about the family.
 
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
+import { recipeNotes } from './notes.ts';
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
   auth: { persistSession: false },
@@ -145,7 +147,7 @@ function decode(s: string) {
 // Plain text from a bit of HTML: tags out, entities decoded, spaces tidied.
 const clean = (v: unknown) =>
   decode(decode(String(v ?? '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' ')))
-    .replace(/[ \t ]+/g, ' ').replace(/ *\n */g, '\n').trim();
+    .replace(/[ \t\u00a0]+/g, ' ').replace(/ *\n */g, '\n').trim();
 const asList = (v: unknown): unknown[] => (v == null ? [] : Array.isArray(v) ? v : [v]);
 const firstText = (v: unknown) => {
   for (const x of asList(v)) {
@@ -320,13 +322,14 @@ Deno.serve(async (req) => {
       catch (e) { return json({ error: (e as Error).message }, 400); }
       const schema = jsonLdRecipe(page.html);
       const source = link;
+      const notes = recipeNotes(page.html, clean);
       if (schema) {
         const recipe = fromSchema(schema);
         if (recipe.ingredients.length || recipe.steps.length) {
           if (!recipe.image) recipe.image = meta(page.html, 'og:image');
           const groups = ingredientGroups(page.html, recipe.ingredients.length);
           if (groups) recipe.ingredients = groups;
-          return json({ found: 'schema', via: page.via, source, recipe });
+          return json({ found: 'schema', via: page.via, source, recipe: { ...recipe, notes } });
         }
       }
       // No tidy copy: send the page text for the Cookbook page to read.
@@ -336,6 +339,7 @@ Deno.serve(async (req) => {
           title: meta(page.html, 'og:title') || clean(page.html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? ''),
           description: meta(page.html, 'og:description') || meta(page.html, 'description'),
           image: meta(page.html, 'og:image'),
+          notes,
         },
         text: pageText(page.html),
       });
