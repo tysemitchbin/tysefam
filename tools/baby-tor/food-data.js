@@ -129,6 +129,7 @@ window.FOOD = {
     // Fats, herbs and the later things
     F('oil', '🫒', 'Plant oil', 'rapsolje / olivenolje', 'extra', 6, '', 'About a teaspoon stirred into dinners and porridge. Babies need the fat.'),
     F('margarine', '🧈', 'Soft plant margarine', 'myk margarin', 'extra', 6, '', 'Stirred into food and porridge; later thinly on bread.'),
+    F('butter', '🧈', 'Unsalted butter', 'usaltet smør', 'extra', 10, 'milk', 'A little melted into dinners or porridge; later thinly on bread. Contains milk, so from about 10 months like the other dairy here. Plant oil or soft margarine stays the everyday choice.'),
     F('herbs', '🌿', 'Herbs and mild spices', 'urter og krydder', 'extra', 6, '', 'Dill, parsley, cumin, a little garlic: flavour without salt. Go easy on cinnamon (coumarin).'),
     F('honey', '🍯', 'Honey', 'honning', 'extra', 12, '', '**Not before 12 months**: its spores can cause infant botulism.')
   ],
