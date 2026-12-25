@@ -599,7 +599,10 @@ function wireEvents() {
       case 'crack': {
         t.classList.remove('wobble'); t.classList.add('cracking');
         $('.hatch-tip').hidden = true;
-        setTimeout(() => { t.hidden = true; $('.hatch-reveal').hidden = false; confetti(); }, 900);
+        setTimeout(() => {
+          if (!t.isConnected) return;   // something else was opened before the egg finished cracking
+          t.hidden = true; $('.hatch-reveal').hidden = false; confetti();
+        }, 900);
         return;
       }
       case 'hatch-next': {
