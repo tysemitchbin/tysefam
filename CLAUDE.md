@@ -186,6 +186,14 @@ code readable and commented for a non-expert.
   ticks the set. The add boxes read a price on the end and a pasted link. `#id=<id>` opens one,
   `#project=<id>` shows a project's things; the Projects edit box lists and adds them too. Skill:
   `tools/to-buy/claude-skill/to-buy/SKILL.md`, same rules as above.
+- `tools/finances/`: Mitch's YNAB budget in depth (`only: ['Mitch']`). NOT family-shared: the `ynab` edge function
+  (`supabase/functions/ynab/`, verify_jwt ON, checks the guest list) reads YNAB live with the asking person's own token from
+  `ynab_connections` (`supabase/finances.sql`; RLS on, no policies). The token never reaches the browser, the function only
+  does GETs to YNAB, and no transactions are saved in Supabase. Never commit real finance data to this public repo.
+  `calc.js` (`window.Fin`) = all the arithmetic (each line's `kind` decides where it counts, explained at the top: loan
+  payments are spending, moves to savings aren't, transfers and card payments are ignored); `app.js` = the tabs (`TABS`, address
+  `#overview`, `#spending`…), with `table()` (sortable, CSV, rows open the Transactions tab) and `chart()`; `demo.js` = made-up
+  data for `finances/?demo`, which needs no sign-in. YNAB calls budgets "plans" in its API; amounts come in thousandths.
 - `tools/floor-plan/`: the house drawn to scale (cm, x from the left, y from the top) with furniture to drag, turn and
   resize. **The drawing is never in the repo** (public code): it's in `family_items` tool `floor-plan`, collection `plans`,
   one row per floor: `{name, order, note, outer (outer wall cm), view [x,y,w,h], start [x,y] (where new things land),
