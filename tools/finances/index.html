@@ -60,7 +60,7 @@
 .kitring { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap:18px; align-items:center; }
 .kitkey { display:flex; gap:8px; align-items:center; padding:4px 0; border-bottom:1px solid var(--line); font-size:.86rem; } .kitkey i { width:12px; height:12px; border-radius:3px; flex:none; } .kitkey span:nth-child(2) { flex:1; min-width:0; overflow-wrap:anywhere; } .kitkey b { font-variant-numeric:tabular-nums; }
 .kithead td { font-weight:800; color:var(--forest); background:#eef0e8; } .kitsub td:first-child { padding-left:28px; }
-.kitflow { width:100%; min-width:760px; display:block; font:600 11.5px 'Nunito',sans-serif; fill:#3c4138; } .kitflow path:hover { stroke-opacity:.85; }
+#kitflow { overflow:hidden; } .kitflow { display:block; font:600 11.5px 'Nunito',sans-serif; fill:#3c4138; } .kitflow path:hover { stroke-opacity:.85; }
 .viewbtns { display:flex; justify-content:flex-end; gap:4px; margin-bottom:6px; } .viewbtns button { border:1.5px solid var(--line); background:#fff; color:var(--ink-soft); font-weight:700; font-size:.76rem; padding:3px 10px; border-radius:8px; }
 .viewbtns button[aria-pressed=true] { background:var(--forest); border-color:var(--forest); color:#fff; }
 .chart { position:relative; height:250px; margin-bottom:8px; }

@@ -71,6 +71,34 @@
     return { start, weeks: weeks.length, bands: [10, 25, 50, 75, 90].map(c => ({ c, data: at.map(x => x[Math.min(runs - 1, Math.floor(runs * c / 100))]) })) };
   }
 
+  /* Income Breakdown, made small enough to see at once: at most `max` things in a column. The smallest income, groups
+     and categories (inside their own group) become "3 others". Amounts always add up to the same. */
+  function fold(arrows, max) {
+    const net = n => n === 'Net gain' || n === 'Net loss', isCat = a => a.side !== 'in' && a.side !== 'out';
+    const column = (side, end) => {   // old name → the name it's shown under
+      const all = arrows.filter(a => a.side === side).sort((a, b) => b.amt - a.amt), free = all.filter(a => !net(a[end]));
+      if (all.length <= max) return new Map();
+      const small = free.slice(Math.max(0, max - 1 - (all.length - free.length)));
+      return new Map(small.map(a => [a[end], `${small.length} others`]));
+    };
+    const ins = column('in', 'from'), groups = column('out', 'to');
+    let cats = arrows.filter(isCat).map(a => ({ ...a, from: groups.get(a.from) || a.from }));
+    const big = [...cats].sort((a, b) => b.amt - a.amt);
+    for (let k = big.length; k >= 0; k--) {
+      const rest = F.groupBy(big.slice(k), a => a.from);
+      if (k + rest.size > max && k) continue;
+      const kept = new Set(big.slice(0, k)); for (const ls of rest.values()) if (ls.length === 1) kept.add(ls[0]);
+      cats = cats.map(a => (kept.has(a) ? a : { ...a, to: `${rest.get(a.from).length} others` })); break;
+    }
+    const out = new Map();
+    [...arrows.filter(a => a.side === 'in').map(a => ({ ...a, from: ins.get(a.from) || a.from })), ...arrows.filter(a => a.side === 'out').map(a => ({ ...a, to: groups.get(a.to) || a.to })), ...cats]
+      .forEach(a => { const k = JSON.stringify([a.side, a.from, a.to]), had = out.get(k); if (had) had.amt += a.amt; else out.set(k, { ...a }); });
+    // "Others" comes last: in its column, and for categories inside their group, in the groups' order, so bands don't cross.
+    const list = [...out.values()], other = n => /^\d+ others$/.test(n), last = (ls, end) => ls.sort((a, b) => other(a[end]) - other(b[end]));
+    const gs = last(list.filter(a => a.side === 'out'), 'to'), subs = list.filter(isCat);
+    return [...last(list.filter(a => a.side === 'in'), 'from'), ...gs, ...gs.flatMap(g => last(subs.filter(a => a.from === g.to), 'to'))];
+  }
+
   /* ───────── the drawings ───────── */
   const IN = '#8ed0df', OUT = '#ea6a51';   // the extension's own blue and red
   const REPORTS = [['worth', 'Net Worth'], ['inout', 'Inflow/Outflow'], ['cats', 'Spending By Category'], ['payees', 'Spending By Payee'], ['ive', 'Income vs. Expense'],
@@ -141,9 +169,14 @@
         })];
       },
       flow() {
+        // Drawn to fit the card and the window, and again when the width changes (or the chart is shown after the table).
+        later.push(() => {
+          const el = document.getElementById('kitflow'); let was = 0;
+          new ResizeObserver(() => requestAnimationFrame(() => { const w = Math.floor(el.clientWidth); if (!w || w === was) return; was = w; el.innerHTML = sankey(B.arrows, w, Math.min(700, Math.max(340, root.innerHeight - 230))); })).observe(el);
+        });
         const o = { income: on('fIncome', true), expense: on('fExpense', true), cats: on('fCats', true), net: on('fNet', true), group: on('fGroup', false) }, B = breakdown(D, months, o);
-        return [`${money(B.into)} in, ${money(B.out)} out (moves to savings included). Hover over a band for its amount.`, options(['fIncome', 'Show income', true], ['fExpense', 'Show expenses', true], ['fCats', 'Show categories', true], ['fNet', 'Show net loss/gain', true], ['fGroup', 'Group money back into one', false])
-          + views('toolkit-income-breakdown', 'chart', `<div class="scroll" style="max-height:none">${sankey(B.arrows)}</div>`, plainTable({ name: 'toolkit-income-breakdown', rows: B.arrows, empty: 'Nothing to show.', cols: [{ h: 'From', v: a => a.from }, { h: 'To', v: a => a.to }, { h: 'Amount', n: 1, v: a => a.amt }] }).html, () => {})];
+        return [`${money(B.into)} in, ${money(B.out)} out (moves to savings included). Hover over a band for its amount. The smallest things are put together so it fits the screen; the table has every one.`, options(['fIncome', 'Show income', true], ['fExpense', 'Show expenses', true], ['fCats', 'Show categories', true], ['fNet', 'Show net loss/gain', true], ['fGroup', 'Group money back into one', false])
+          + views('toolkit-income-breakdown', 'chart', '<div id="kitflow"></div>', plainTable({ name: 'toolkit-income-breakdown', rows: B.arrows, empty: 'Nothing to show.', cols: [{ h: 'From', v: a => a.from }, { h: 'To', v: a => a.to }, { h: 'Amount', n: 1, v: a => a.amt }] }).html, () => {})];
       },
       balance() {
         const from = months[0] + '-01', all = daily(D, from < D.today ? from : D.today), days = all.days, one = on('bOne', false), step = on('bStep', true);
@@ -177,8 +210,10 @@
     };
 
     /* The flow picture: income on the left, the budget in the middle, groups and categories to the right.
-       Every band is as thick as its amount. */
-    function sankey(arrows) {
+       Every band is as thick as its amount. It's drawn at exactly W × H pixels, so it never needs scrolling: the
+       smallest things are put together, and on a narrow screen the categories are left to the table. */
+    function sankey(all, W, H) {
+      const slim = W < 700, arrows = fold(all.filter(a => !slim || a.side === 'in' || a.side === 'out'), Math.floor((H - 20) / 26));
       if (!arrows.length) return '<p class="note">Nothing to show.</p>';
       const cols = [[], [], [], []], node = new Map(), key = (c, name, under = '') => c + '|' + under + '|' + name;
       const at = (c, name, under) => { const k = key(c, name, under); if (!node.has(k)) { const x = { name, c, in: 0, out: 0, usedIn: 0, usedOut: 0 }; node.set(k, x); cols[c].push(x); } return node.get(k); };
@@ -187,18 +222,25 @@
         const [f, t] = a.side === 'in' ? [at(0, a.from), hub] : a.side === 'out' ? [hub, at(2, a.to)] : [at(2, a.from), at(3, a.to, a.from)];
         f.out += a.amt; t.in += a.amt; links.push({ f, t, amt: a.amt, side: a.side });
       });
-      // Categories in the same order as their groups, so the bands don't cross.
-      const size = x => Math.max(x.in, x.out), most = Math.max(...cols.map(c => c.length)), gap = 9, H0 = Math.max(420, most * 25), W = 1000, scale = Math.min(...cols.filter(c => c.length).map(c => (H0 - gap * (c.length - 1) - 20) / F.sum(c, size)));
-      const xs = [190, 420, 610, 800], hue = {}; let hues = 0;
-      cols.forEach(c => { let y = 10 + (H0 - 20 - F.sum(c, size) * scale - gap * (c.length - 1)) / 2; c.forEach(x => { x.y = y; x.h = Math.max(1, size(x) * scale); y += x.h + gap; }); });
+      // Everything gets a slot at least one line of text high. The scale is the biggest one where every column still fits.
+      const size = x => Math.max(x.in, x.out), gap = 3, slot = (x, s) => Math.max(15, size(x) * s) + gap, tall = (c, s) => F.sum(c, x => slot(x, s));
+      let scale = 0, hi = H / Math.max(size(hub), 1); for (let i = 0; i < 40; i++) { const mid = (scale + hi) / 2; if (cols.every(c => tall(c, mid) <= H - 10)) scale = mid; else hi = mid; }
+      cols.forEach(c => { let y = (H - tall(c, scale)) / 2; c.forEach(x => { const s = slot(x, scale); x.h = Math.max(1, size(x) * scale); x.y = y + (s - gap - x.h) / 2; y += s; }); });
+      const right = cols[3].length ? W * 0.57 : W - 215, xs = slim ? [0, W / 2 - 6, W - 12, W] : [175, W * 0.35, right, W - 215], hue = {}; let hues = 0;
       const color = l => l.side === 'in' ? (l.f.name === 'Net loss' ? OUT : IN) : (() => { const g = l.side === 'out' ? l.t.name : l.f.name; return g === 'Net gain' ? '#7fa874' : hue[g] ?? (hue[g] = hues < HUES.length ? HUES[hues++] : GREY); })();
       const bands = links.map(l => {
         const h = l.amt * scale, y1 = l.f.y + l.f.usedOut + h / 2, y2 = l.t.y + l.t.usedIn + h / 2, x1 = xs[l.f.c] + 12, x2 = xs[l.t.c], mid = (x1 + x2) / 2; l.f.usedOut += h; l.t.usedIn += h;
         return `<path d="M${x1} ${y1.toFixed(1)}C${mid} ${y1.toFixed(1)} ${mid} ${y2.toFixed(1)} ${x2} ${y2.toFixed(1)}" fill="none" stroke="${color(l)}" stroke-opacity=".5" stroke-width="${Math.max(1, h).toFixed(1)}"><title>${esc(l.f.name)} → ${esc(l.t.name)}: ${esc(money(l.amt))}</title></path>`;
       }).join('');
-      const cut = s => (s.length > 24 ? s.slice(0, 23) + '…' : s);
-      const boxes = [...node.values()].filter(x => size(x) > 0).map(x => `<rect x="${xs[x.c]}" y="${x.y.toFixed(1)}" width="12" height="${x.h.toFixed(1)}" fill="#3f5e44"><title>${esc(x.name)}: ${esc(money(size(x)))}</title></rect><text x="${x.c === 0 ? xs[0] - 6 : xs[x.c] + 17}" y="${(x.y + x.h / 2 + 4).toFixed(1)}" text-anchor="${x.c === 0 ? 'end' : 'start'}">${esc(cut(x.name))} <tspan fill="#6f7468">${num(size(x))}</tspan></text>`).join('');
-      return `<svg class="kitflow" viewBox="0 0 ${W} ${H0}" role="img" aria-label="Where money came from and where it went">${bands}${boxes}</svg>`;
+      // Names are cut to the room there is. On a narrow screen they're written on top of the bands.
+      const room = slim ? [W / 2 - 24, W / 2, W / 2 - 40, 0] : [165, 150, cols[3].length ? xs[3] - xs[2] - 24 : 195, 195];
+      const cut = (s, c, n) => { const most = Math.max(4, Math.floor((room[c] - n.length * 6.5) / 6.3)); return s.length > most ? s.slice(0, most - 1) + '…' : s; };
+      const boxes = [...node.values()].filter(x => size(x) > 0).map(x => {
+        const n = num(size(x)), left = slim ? x.c === 2 : x.c === 0, tx = left ? xs[x.c] - 5 : xs[x.c] + 17;
+        const text = slim && x.c === 1 ? '' : `<text x="${tx}" y="${(x.y + x.h / 2 + 4).toFixed(1)}" text-anchor="${left ? 'end' : 'start'}">${esc(cut(x.name, x.c, n))} <tspan fill="#5d6257">${n}</tspan></text>`;
+        return `<rect x="${xs[x.c]}" y="${x.y.toFixed(1)}" width="12" height="${x.h.toFixed(1)}" fill="#3f5e44"><title>${esc(x.name)}: ${esc(money(size(x)))}</title></rect>${text}`;
+      }).join('');
+      return `<svg class="kitflow" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Where money came from and where it went">${bands}${boxes}</svg>${slim && all.length > all.filter(a => a.side === 'in' || a.side === 'out').length ? '<p class="note">There’s only room for the groups on a screen this narrow. The categories are in the table.</p>' : ''}`;
     }
 
     later.push(() => {
@@ -210,6 +252,6 @@
     return `<div id="kit"><div class="kitpick" role="group" aria-label="Report">${REPORTS.map(([k, t]) => `<button type="button" data-report="${k}" aria-pressed="${k === K.report}">${t}</button>`).join('')}</div>${card(REPORTS.find(r => r[0] === K.report)[1], note, html)}</div>`;
   }
 
-  const api = { draw, inOut, daily, trend, perDay, breakdown, futures };
+  const api = { draw, inOut, daily, trend, perDay, breakdown, fold, futures };
   if (typeof module !== 'undefined') module.exports = api; else root.FinToolkit = api;
 })(typeof window !== 'undefined' ? window : globalThis);
