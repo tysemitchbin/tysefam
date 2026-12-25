@@ -108,6 +108,8 @@
     const { D, V, X, S, esc, num, money, pct, signed, mon, card, table, chart, views, plainTable, later, rawChart, open, redraw, HUES, BLUE, ORANGE, GREY } = H;
     const K = (S.kit = S.kit || { report: 'worth', on: {} });
     const months = S.period === 'ly' ? X.months : [...X.months, D.now], range = { from: months[0], to: months[months.length - 1] };
+    // Said under the reports that show a net figure while some categories are switched off (V isn't D then).
+    const realNet = net => V === D ? '' : ` <strong>Switched-off categories are left out, so the net here isn’t your real one. Counting everything it’s ${signed(net)}.</strong>`;
     const on = (key, start) => K.on[key] ?? start, label = m => mon(m) + (m === D.now ? ' so far' : '');
     // Tick boxes above a report: [key, text, on to begin with]
     const options = (...list) => `<div class="controls">${list.map(([k, t, d]) => `<label><input type="checkbox" data-kit="${k}"${on(k, d) ? ' checked' : ''}> ${t}</label>`).join('')}</div>`;
@@ -154,7 +156,7 @@
       },
       ive() {
         const s = new Set(months), per = (ls, sign) => months.map(m => sign * F.sum(ls.filter(l => l.m === m), l => l.amt)), add = a => F.sum(a);
-        const inc = D.lines.filter(l => l.kind === 'income' && s.has(l.m)), exp = F.spending(D, months), ti = per(inc, 1), te = per(exp, -1), net = ti.map((x, i) => x - te[i]);
+        const inc = V.lines.filter(l => l.kind === 'income' && s.has(l.m)), exp = F.spending(V, months), all = F.average(F.monthly(D, months)), ti = per(inc, 1), te = per(exp, -1), net = ti.map((x, i) => x - te[i]);
         const row = (name, v, cls = '', attr = '') => `<tr class="${cls}"${attr}><td>${name}</td>${v.map(x => `<td class="n">${num(x)}</td>`).join('')}<td class="n">${num(add(v) / months.length)}</td><td class="n">${num(add(v))}</td></tr>`;
         const by = (ls, f, sign) => [...F.groupBy(ls, f)].map(([k, x]) => ({ k, x, v: per(x, sign) })).sort((a, b) => add(b.v) - add(a.v)), wide = months.length + 3;
         const html = `<div class="scroll"><table class="ive"><thead><tr><th>Name</th>${months.map(m => `<th class="n">${label(m)}</th>`).join('')}<th class="n">Average</th><th class="n">Total</th></tr></thead><tbody>
@@ -163,7 +165,7 @@
           ${row('Net income', net, 'sum')}<tr class="sum"><td>Savings ratio</td>${net.map((x, i) => `<td class="n">${pct(ti[i] > 0 ? x / ti[i] : null)}</td>`).join('')}<td class="n"></td><td class="n">${pct(add(ti) > 0 ? add(net) / add(ti) : null)}</td></tr></tbody></table></div>`;
         const id = 'kitive'; let drawn = false;
         later.push(() => { const t = document.querySelector('.ive'); t.onclick = e => { const b = e.target.closest('[data-kitfold]'); if (!b) return; const show = b.getAttribute('aria-expanded') === 'false'; b.setAttribute('aria-expanded', show); b.textContent = (show ? '▾' : '▸') + b.textContent.slice(1); t.querySelectorAll(`[data-under="${b.dataset.kitfold}"]`).forEach(r => { r.hidden = !show; }); }; });
-        return ['Click a group to open its categories. The average counts the current month too, as the Toolkit does.', views('toolkit-income-vs-expense', 'table', `<div class="chart" style="height:380px"><canvas id="${id}" role="img" aria-label="Income, expenses and net income per month"></canvas></div>`, html, v => {
+        return ['Click a group to open its categories. The average counts the current month too, as the Toolkit does.' + realNet(all.net * months.length), views('toolkit-income-vs-expense', 'table', `<div class="chart" style="height:380px"><canvas id="${id}" role="img" aria-label="Income, expenses and net income per month"></canvas></div>`, html, v => {
           if (v !== 'chart' || drawn || !root.Chart) return; drawn = true;
           H.makeChart(document.getElementById(id), 'bar', months.map(label), [['Income', ti, IN], ['Expenses', te, OUT], ['Net income', net, '#3f5e44', LINE]]);
         })];
@@ -174,8 +176,8 @@
           const el = document.getElementById('kitflow'); let was = 0;
           new ResizeObserver(() => requestAnimationFrame(() => { const w = Math.floor(el.clientWidth); if (!w || w === was) return; was = w; el.innerHTML = sankey(B.arrows, w, Math.min(700, Math.max(340, root.innerHeight - 230))); })).observe(el);
         });
-        const o = { income: on('fIncome', true), expense: on('fExpense', true), cats: on('fCats', true), net: on('fNet', true), group: on('fGroup', false) }, B = breakdown(D, months, o);
-        return [`${money(B.into)} in, ${money(B.out)} out (moves to savings included). Hover over a band for its amount. The smallest things are put together so it fits the screen; the table has every one.`, options(['fIncome', 'Show income', true], ['fExpense', 'Show expenses', true], ['fCats', 'Show categories', true], ['fNet', 'Show net loss/gain', true], ['fGroup', 'Group money back into one', false])
+        const o = { income: on('fIncome', true), expense: on('fExpense', true), cats: on('fCats', true), net: on('fNet', true), group: on('fGroup', false) }, B = breakdown(V, months, o), all = V === D ? B : breakdown(D, months, o);
+        return [`${money(B.into)} in, ${money(B.out)} out (moves to savings included). Hover over a band for its amount. The smallest things are put together so it fits the screen; the table has every one.${realNet(all.into - all.out)}`, options(['fIncome', 'Show income', true], ['fExpense', 'Show expenses', true], ['fCats', 'Show categories', true], ['fNet', 'Show net loss/gain', true], ['fGroup', 'Group money back into one', false])
           + views('toolkit-income-breakdown', 'chart', '<div id="kitflow"></div>', plainTable({ name: 'toolkit-income-breakdown', rows: B.arrows, empty: 'Nothing to show.', cols: [{ h: 'From', v: a => a.from }, { h: 'To', v: a => a.to }, { h: 'Amount', n: 1, v: a => a.amt }] }).html, () => {})];
       },
       balance() {
