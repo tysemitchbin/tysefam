@@ -192,8 +192,15 @@ code readable and commented for a non-expert.
   does GETs to YNAB, and no transactions are saved in Supabase. Never commit real finance data to this public repo.
   `calc.js` (`window.Fin`) = all the arithmetic (each line's `kind` decides where it counts, explained at the top: loan
   payments are spending, moves to savings aren't, transfers and card payments are ignored); `app.js` = the tabs (`TABS`, address
-  `#overview`, `#spending`…), with `table()` (sortable, CSV, rows open the Transactions tab) and `chart()`; `demo.js` = made-up
-  data for `finances/?demo`, which needs no sign-in. YNAB calls budgets "plans" in its API; amounts come in thousandths.
+  `#overview`, `#spending`…), with `table()` (sortable, CSV, rows open the Transactions tab) and `chart()`, each with Chart / Table buttons; `matters.js` = the first tab, What matters
+  (ordinary month, cash that's truly theirs, moves ranked by worth per year, whether a chosen move worked, warnings only for big shifts): each
+  category's role (normal/once/promised/others) is guessed by general rules and corrected on the page, and roles and moves are in localStorage
+  per device, so never put this budget's own names or numbers in the code; `toolkit.js` = the Toolkit tab, own versions of
+  the nine reports of the Toolkit for YNAB extension; `demo.js` = made-up
+  data for `finances/?demo`, which needs no sign-in. Mitch verifies the data in YNAB, so the page assumes it's correct: no
+  data-quality checks or warnings. The account picker (`Fin.without`) leaves accounts out of every tab; the ones switched off are
+  kept in localStorage per device, never in `family_items` (that's shared). The category picker (`Fin.withoutCategories`) does the same
+  for the spending views only; totals, Cash flow, Net worth and Looking ahead (`WHOLE` in app.js) always count every category. YNAB calls budgets "plans" in its API; amounts come in thousandths.
 - `tools/floor-plan/`: the house drawn to scale (cm, x from the left, y from the top) with furniture to drag, turn and
   resize. **The drawing is never in the repo** (public code): it's in `family_items` tool `floor-plan`, collection `plans`,
   one row per floor: `{name, order, note, outer (outer wall cm), view [x,y,w,h], start [x,y] (where new things land),

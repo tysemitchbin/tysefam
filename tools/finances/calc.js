@@ -11,9 +11,11 @@
      borrowed  money that came in from a loan account
      transfer  between two budget accounts (also paying a credit card): not counted
      adjust    balance corrections, start = opening balances: not counted
-     unsorted  money in without a category yet: not counted, listed under Checks
+     unsorted  money in without a category yet: not counted
      growth    changes inside tracking accounts (interest, market moves)
      trackMove the tracking-account side of a transfer
+
+   YNAB is taken as correct: the page never questions or double-checks its data.
 
    Months are written 'YYYY-MM' and days 'YYYY-MM-DD' everywhere.
 ═════════════════════════════════════════════════════════════════ */
@@ -50,6 +52,10 @@
   const sameDay = (d, n) => { const m = addMonths(d.slice(0, 7), n); return m + '-' + pad(Math.min(+d.slice(8, 10), daysIn(m))); };
   const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 
+  /* Accounts whose balance is cash (or a card bill about to be paid from it). YNAB also keeps credit lines, such as
+     a private loan, among the budget accounts: those are debts, not missing cash. */
+  const isCash = a => a.on_budget && a.type !== 'lineOfCredit';
+
   /* ───────── YNAB's answer → one tidy list of lines ───────── */
   function build(plan, today = localToday()) {
     const U = n => (n || 0) / 1000;
@@ -58,13 +64,16 @@
     const acc = byId(accounts), payees = byId(plan.payees), groups = byId(plan.category_groups);
     const categories = (plan.categories || []).map(c => {
       const g = groups.get(c.category_group_id) || {};
-      return { ...c, group: g.name || 'Other', internal: !!(c.internal || g.internal || g.name === 'Internal Master Category'),
+      // Only YNAB's own "Ready to Assign" and "Uncategorized" are special. Don't trust the `internal` mark for
+      // anything else: YNAB also puts it on the group that holds HIDDEN categories, which are perfectly real.
+      const own = c.internal || g.internal || g.name === 'Internal Master Category';
+      return { ...c, group: g.name || 'Other', internal: !!own && /^(uncategorized|inflow\b.*|ready to assign|to be budgeted|deferred income.*)$/i.test(c.name.trim()),
         card: g.name === 'Credit Card Payments', hidden: !!(c.hidden || g.hidden) };
     });
     const cats = byId(categories);
     const isInflow = c => !!c && c.internal && /inflow|ready to assign|to be budgeted|deferred income/i.test(c.name);
 
-    function kind(a, other, cat, payee, amt) {
+    function kind(a, other, cat, payee, amt, p) {
       if (/^starting balance$/i.test(payee)) return 'start';
       if (!a.on_budget) return other && other.on_budget ? 'trackMove' : other ? 'transfer' : 'growth';
       if (other) {
@@ -74,6 +83,9 @@
       }
       if (/balance adjustment$/i.test(payee)) return 'adjust';
       if (isInflow(cat)) return 'income';
+      // A transfer to or from an account that has since been deleted: no category, and none needed.
+      if ((!cat || cat.internal) && (p.transfer_account_id || /^transfer : /i.test(payee))) return 'transfer';
+      if (!cat && p.category_id) return 'spend';   // its category has been deleted since
       if (!cat || cat.internal) return amt < 0 ? 'spend' : 'unsorted';
       return 'spend';
     }
@@ -87,11 +99,12 @@
         const other = p.transfer_account_id ? acc.get(p.transfer_account_id) : null;
         const cat = cats.get(p.category_id);
         const payee = (payees.get(p.payee_id || t.payee_id) || {}).name || (other ? 'Transfer : ' + other.name : '(no payee)');
-        const amt = U(p.amount), k = kind(a, other, cat, payee, amt), real = cat && !cat.internal;
+        const amt = U(p.amount), k = kind(a, other, cat, payee, amt, p), real = cat && !cat.internal;
+        // What to call a line without a normal category.
+        const label = k === 'income' ? 'Income' : k !== 'spend' && k !== 'unsorted' ? '' : other ? 'Loan payments' : !cat && p.category_id ? 'Deleted category' : 'Uncategorized';
         lines.push({
           id: t.id, date: t.date, m: t.date.slice(0, 7), amt, kind: k, payee, accountId: t.account_id, account: a.name,
-          catId: real ? cat.id : '', cat: real ? cat.name : k === 'income' ? 'Income' : k === 'spend' || k === 'unsorted' ? 'Uncategorized' : '',
-          group: real ? cat.group : k === 'income' ? 'Income' : k === 'spend' || k === 'unsorted' ? 'Uncategorized' : '',
+          catId: real ? cat.id : '', cat: real ? cat.name : label, group: real ? cat.group : label,
           memo: [t.memo, p !== t ? p.memo : ''].filter(Boolean).join(' · '),
           cleared: t.cleared, approved: t.approved !== false, split: p !== t,
         });
@@ -115,6 +128,21 @@
     return { plan, today, now, first: first > now ? now : first, accounts, categories, lines, months, scheduled };
   }
 
+  /* The same data without some accounts (`off` = a Set of account ids). A line keeps its kind, so paying off a
+     card you've switched off is still a transfer, not spending. Category plans in YNAB aren't split by
+     account, so budget() keeps using every line (`allLines`). */
+  function without(D, off) {
+    if (!off.size) return D;
+    const lines = D.lines.filter(l => !off.has(l.accountId)), first = lines.length ? lines[0].m : D.now;
+    return { ...D, lines, allLines: D.lines, first: first > D.now ? D.now : first,
+      accounts: D.accounts.filter(a => !off.has(a.id)), scheduled: D.scheduled.filter(s => !off.has(s.account_id)) };
+  }
+
+  /* The same data without some categories (`off` = a Set of catKey()s), for looking at spending only.
+     Balances and cash need every line, so never use this for net worth or forecasts. */
+  const catKey = l => l.catId || l.cat;
+  const withoutCategories = (D, off) => off.size ? { ...D, lines: D.lines.filter(l => !off.has(catKey(l))) } : D;
+
   /* ───────── money in and out per month ───────── */
   function monthly(D, months) {
     const rows = new Map(months.map(m => [m, { m, income: 0, spend: 0, saved: 0, borrowed: 0, count: 0 }]));
@@ -130,6 +158,15 @@
   function average(rows) {
     const n = rows.length || 1, income = sum(rows, r => r.income) / n, spend = sum(rows, r => r.spend) / n;
     return { income, spend, net: income - spend, saved: sum(rows, r => r.saved) / n, rate: income > 0 ? (income - spend) / income : null };
+  }
+
+  /* What really happened to the cash in the budget accounts, per month. `other` is everything that isn't income,
+     spending or savings: borrowed money, corrections, and transfers to accounts that are switched off or deleted.
+     Opening balances of new accounts are left out: that money wasn't earned or spent. */
+  function cashChange(D, months) {
+    const s = new Set(months), n = months.length || 1, budgetAccounts = new Set(D.accounts.filter(isCash).map(a => a.id));
+    const ls = D.lines.filter(l => s.has(l.m) && budgetAccounts.has(l.accountId) && l.kind !== 'start');
+    return { total: sum(ls, l => l.amt) / n, other: sum(ls.filter(l => !['income', 'spend', 'saved'].includes(l.kind)), l => l.amt) / n };
   }
 
   // Spending lines inside some months.
@@ -238,14 +275,14 @@
     const rows = months.map((m, i) => {
       const v = accounts.map(a => a.series[i]);
       const assets = sum(v.filter(x => x > 0)), debts = -sum(v.filter(x => x < 0));
-      return { m, assets, debts, net: assets - debts, cash: sum(accounts.filter(a => a.on_budget), a => a.series[i]), ...flow[i] };
+      return { m, assets, debts, net: assets - debts, cash: sum(accounts.filter(isCash), a => a.series[i]), ...flow[i] };
     });
     return { months, rows, accounts };
   }
   function balances(D) {
     const open = D.accounts, net = sum(open, a => a.balance);
     return { net, assets: sum(open.filter(a => a.balance > 0), a => a.balance), debts: -sum(open.filter(a => a.balance < 0), a => a.balance),
-      cash: sum(open.filter(a => a.on_budget), a => a.balance), tracked: sum(open.filter(a => !a.on_budget && a.balance > 0), a => a.balance) };
+      cash: sum(open.filter(isCash), a => a.balance), tracked: sum(open.filter(a => !a.on_budget && a.balance > 0), a => a.balance) };
   }
   /* When each loan is paid off at the pace of the last 12 months, and what the interest adds up to. */
   function loans(D) {
@@ -270,7 +307,7 @@
     const cur = D.months.find(x => x.m === D.now) || { cats: new Map() };
     const hist = D.months.filter(x => months.includes(x.m));
     const quietSince = addMonths(D.now, -6), lastSpend = new Map();
-    D.lines.forEach(l => { if (l.catId && l.amt < 0) lastSpend.set(l.catId, l.date); });
+    (D.allLines || D.lines).forEach(l => { if (l.catId && l.amt < 0) lastSpend.set(l.catId, l.date); });
     return D.categories.filter(c => !c.internal && !c.card).map(c => {
       const now = cur.cats.get(c.id) || { budgeted: 0, activity: 0, balance: 0 };
       const h = hist.map(x => x.cats.get(c.id)).filter(Boolean), last = lastSpend.get(c.id) || '';
@@ -298,7 +335,7 @@
     return out;
   }
 
-  /* ───────── odd things worth a look ───────── */
+  /* ───────── purchases far bigger than normal for their category ───────── */
   function unusual(D, months) {
     const recent = new Set(months), typical = mean(monthly(D, months).map(r => r.spend)) || 1, out = [];
     for (const [, ls] of groupBy(D.lines.filter(l => l.kind === 'spend' && l.amt < 0), l => l.catId || l.cat)) {
@@ -308,29 +345,6 @@
     }
     return out.sort((a, b) => a.amt - b.amt);
   }
-  /* Same payee, same amount, same account, at most 3 days apart. */
-  function duplicates(D) {
-    const from = addMonths(D.now, -12), out = [];
-    const seen = groupBy(D.lines.filter(l => l.kind === 'spend' && l.amt < 0 && !l.split && l.m >= from), l => [l.accountId, l.payee, l.amt].join('|'));
-    for (const [, ls] of seen) for (let i = 1; i < ls.length; i++) {
-      const gap = daysApart(ls[i - 1].date, ls[i].date);
-      if (gap <= 3 && ls[i].payee !== '(no payee)') out.push({ ...ls[i], other: ls[i - 1].date, gap });
-    }
-    return out.sort((a, b) => a.amt - b.amt);
-  }
-  function checks(D) {
-    const ls = D.lines, old = addDays(D.today, -14), total = groupBy(ls, l => l.accountId);
-    return {
-      uncategorized: ls.filter(l => l.kind === 'unsorted' || (l.kind === 'spend' && l.cat === 'Uncategorized')),
-      unapproved: ls.filter(l => !l.approved),
-      uncleared: ls.filter(l => l.cleared === 'uncleared' && l.date < old),
-      adjustments: ls.filter(l => l.kind === 'adjust'),
-      // Do the transactions add up to the balances YNAB shows? If not, the history can't be trusted.
-      off: D.accounts.map(a => ({ ...a, added: sum(total.get(a.id) || [], l => l.amt) })).filter(a => Math.abs(a.added - a.balance) > 0.005),
-      stale: D.accounts.filter(a => !a.closed && a.on_budget).map(a => ({ ...a, last: a.last_reconciled_at ? a.last_reconciled_at.slice(0, 10) : '',
-        lastLine: (total.get(a.id) || []).reduce((d, l) => (l.date > d ? l.date : d), '') })),
-    };
-  }
   // Interest, fees and charges paid, spotted by keyword (English + Norwegian).
   const FEES = /\b(interest|fees?|charges?|overdraft|renter?|gebyr(er)?|purregebyr|termingebyr|omkostninger)\b/i;
   const fees = (D, months) => {
@@ -338,7 +352,7 @@
     return D.lines.filter(l => s.has(l.m) && l.amt < 0 && ((l.kind === 'spend' && FEES.test(`${l.payee} ${l.cat} ${l.memo}`)) || (l.kind === 'growth' && loan.has(l.accountId))));
   };
 
-  const api = { build, monthly, average, spending, breakdown, pace, compare, recurring, netWorth, balances, loans, budget, upcoming,
-    unusual, duplicates, checks, fees, addMonths, monthsBetween, daysIn, addDays, daysApart, sameDay, sum, mean, median, sd, groupBy };
+  const api = { build, without, withoutCategories, catKey, monthly, average, cashChange, spending, breakdown, pace, compare, recurring, netWorth, balances, loans, budget, upcoming,
+    unusual, fees, addMonths, monthsBetween, daysIn, addDays, daysApart, sameDay, sum, mean, median, sd, groupBy };
   if (typeof module !== 'undefined') module.exports = api; else root.Fin = api;
 })(typeof window !== 'undefined' ? window : globalThis);

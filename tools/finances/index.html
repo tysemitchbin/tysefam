@@ -16,6 +16,8 @@
      The files:
        calc.js   all the arithmetic (what counts as spending is explained at the top)
        app.js    the tabs, tables and charts
+       matters.js  the "What matters" tab: what's worth acting on
+       toolkit.js  the "Toolkit" tab: the reports of the Toolkit for YNAB extension
        demo.js   made-up numbers, for trying the page:  finances/?demo
 ═════════════════════════════════════════════════════════════════ -->
 
@@ -26,6 +28,11 @@
 .page-head .sp { flex:1; }
 .controls { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; margin-bottom:12px; font-size:.88rem; font-weight:700; }
 .controls select, .controls input, .controls button { font-size:.88rem; padding:6px 9px; border-radius:9px; border:1.5px solid var(--line); background:#fff; color:var(--ink); }
+.accts { padding:9px 13px; margin-bottom:12px; } .accts summary { cursor:pointer; font-weight:800; font-size:.88rem; color:var(--forest); }
+.accts .note { margin:8px 0; } .accts .controls { margin-bottom:8px; }
+.acctsets { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap:10px; }
+.acctsets fieldset { border:1px solid var(--line); border-radius:9px; padding:4px 10px 8px; margin:0; min-width:0; } .acctsets legend { font-size:.74rem; font-weight:800; color:var(--ink-soft); }
+.acctsets label { display:block; padding:4px 0; font-size:.88rem; cursor:pointer; }
 .tabs { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:14px; }
 .tabs a { padding:7px 12px; border-radius:9px; text-decoration:none; font-weight:800; font-size:.88rem; color:var(--forest); background:#eef0e8; }
 .tabs a.on { background:var(--forest); color:#fff; }
@@ -39,6 +46,22 @@
 .tile .k { font-size:.74rem; font-weight:800; color:var(--ink-soft); }
 .tile .v { font-size:1.22rem; font-weight:800; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .tile .s { font-size:.74rem; color:var(--ink-soft); line-height:1.3; }
+.says { font-size:1.02rem; line-height:1.4; margin:4px 0 10px; } .warn { border:1px solid var(--peach); background:#fdf4ea; }
+.plain td { white-space:normal; font-size:.9rem; padding:6px 8px; } .plain td.n { white-space:nowrap; }
+.moves { list-style:none; margin:0; padding:0; } .move { display:flex; gap:14px; padding:12px 0; border-bottom:1px solid var(--line); } .move > div:last-child { flex:1; min-width:0; }
+.move h4 { margin:0 0 3px; font-size:.96rem; } .move p { margin:0 0 5px; font-size:.86rem; line-height:1.45; }
+.worth { flex:none; width:96px; text-align:right; } .worth b { display:block; font-size:1.05rem; font-variant-numeric:tabular-nums; } .worth span { font-size:.74rem; color:var(--ink-soft); }
+.movebtns { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; } .aim { font-size:.84rem; font-weight:700; } .aim input { width:92px; padding:5px 8px; border:1.5px solid var(--line); border-radius:9px; font-size:.86rem; }
+.acctsets .role { display:flex; gap:8px; align-items:center; justify-content:space-between; } .role span { min-width:0; overflow-wrap:anywhere; } .role select { flex:none; max-width:150px; font-size:.78rem; padding:4px 6px; border:1.5px solid var(--line); border-radius:8px; background:#fff; }
+@media (max-width:600px) { .move { flex-direction:column; gap:4px; } .worth { width:auto; text-align:left; } .worth b { display:inline; margin-right:5px; } }
+.kitpick { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:12px; } .kitpick button { border:1.5px solid var(--line); background:#fff; color:var(--forest); font-weight:700; font-size:.84rem; padding:6px 11px; border-radius:9px; }
+.kitpick button[aria-pressed=true] { background:var(--meadow-deep); border-color:var(--meadow-deep); color:#fff; }
+.kitring { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap:18px; align-items:center; }
+.kitkey { display:flex; gap:8px; align-items:center; padding:4px 0; border-bottom:1px solid var(--line); font-size:.86rem; } .kitkey i { width:12px; height:12px; border-radius:3px; flex:none; } .kitkey span:nth-child(2) { flex:1; min-width:0; overflow-wrap:anywhere; } .kitkey b { font-variant-numeric:tabular-nums; }
+.kithead td { font-weight:800; color:var(--forest); background:#eef0e8; } .kitsub td:first-child { padding-left:28px; }
+.kitflow { width:100%; min-width:760px; display:block; font:600 11.5px 'Nunito',sans-serif; fill:#3c4138; } .kitflow path:hover { stroke-opacity:.85; }
+.viewbtns { display:flex; justify-content:flex-end; gap:4px; margin-bottom:6px; } .viewbtns button { border:1.5px solid var(--line); background:#fff; color:var(--ink-soft); font-weight:700; font-size:.76rem; padding:3px 10px; border-radius:8px; }
+.viewbtns button[aria-pressed=true] { background:var(--forest); border-color:var(--forest); color:#fff; }
 .chart { position:relative; height:250px; margin-bottom:8px; }
 .scroll { overflow:auto; max-height:620px; }
 table { border-collapse:collapse; width:100%; font-size:.82rem; }
@@ -73,6 +96,8 @@ tr.sum td { font-weight:800; background:#f3f1e6; }
 <script src="../../shared/family.js"></script>
 <script src="calc.js"></script>
 <script src="demo.js"></script>
+<script src="matters.js"></script>
+<script src="toolkit.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

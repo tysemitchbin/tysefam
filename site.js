@@ -135,7 +135,7 @@ window.SITE = {
       group: 'me',
       name: 'Finances',
       emoji: '💰',
-      description: 'Your YNAB budget in depth: cash flow, spending changes, regular payments, net worth and checks.',
+      description: 'Your YNAB budget in depth: cash flow, spending changes, regular payments, patterns and net worth.',
       color: 'meadow',
       only: ['Mitch']
     },
