@@ -134,7 +134,17 @@ const ENTITIES: Record<string, string> = {
   deg: '°', ndash: '–', mdash: '—', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“',
   aring: 'å', Aring: 'Å', oslash: 'ø', Oslash: 'Ø', aelig: 'æ', AElig: 'Æ', eacute: 'é', egrave: 'è',
   uuml: 'ü', ouml: 'ö', auml: 'ä', ntilde: 'ñ', ccedil: 'ç', times: '×', frasl: '⁄',
+  bull: '•', prime: '′', Prime: '″', trade: '™', euro: '€', minus: '−', thinsp: ' ', ensp: ' ', emsp: ' ',
+  shy: '', zwnj: '', zwj: '', sbquo: '‚', bdquo: '„', oelig: 'œ', OElig: 'Œ', rarr: '→', le: '≤', ge: '≥', asymp: '≈',
 };
+// The rest of the standard named letters and signs (&acirc; &pound; …): these names are, in order,
+// characters number 160 to 255.
+('nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro '
+  + 'para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil '
+  + 'Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave '
+  + 'Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml '
+  + 'igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute '
+  + 'thorn yuml').split(' ').forEach((name, i) => { ENTITIES[name] ??= String.fromCharCode(160 + i); });
 function decode(s: string) {
   return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+\d*);/gi, (m, e: string) => {
     if (e[0] === '#') {
