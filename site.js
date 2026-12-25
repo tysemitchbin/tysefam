@@ -139,6 +139,14 @@ window.SITE = {
       color: 'sun'
     },
     {
+      id: 'traditions',
+      group: 'home',
+      name: 'Traditions',
+      emoji: '🕯️',
+      description: 'Family values, the traditions and rituals worth keeping, and things to remember for when the kids are older.',
+      color: 'peach'
+    },
+    {
       id: 'projects',
       group: 'home',
       name: 'Projects',

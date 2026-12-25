@@ -187,6 +187,10 @@ code readable and commented for a non-expert.
   windows, stairs, outside, dims [x1,y1,x2,y2, 1 = worked out], thick [x,y,cm], fixtures}`. Anything inside a hull that isn't a
   room is wall. Collection `layouts` = `{plan, name, items, swings, saved}` (items' x/y are their middle; `saved` is a
   time, and an older copy arriving late is ignored). `fixtures` are copied into a layout when it's first made.
+- `tools/traditions/`: family values, traditions and things to remember for when the kids are older. Tool `traditions`,
+  collection `items` `{title, text, kind: value|tradition|later, season: christmas|easter|summer|birthday|week|any (traditions
+  only), when (free text), status: idea|ours}`. The family's words live only in the database, never in this public repo.
+  Claude also adds rows from chat, so keep those names. `#id=<id>` opens one.
 - `tools/packing/`: shared packing checklists in `family_items` (tool `packing`: `lists`, `items`, `trip`).
 - `tools/energy/`: Tibber prices + usage per house, plus a Bills list. The page calls the `energy`
   edge function (`supabase/functions/energy/`), which reads Tibber/Elvia tokens from

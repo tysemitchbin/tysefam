@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Traditions</title>
+
+<!-- ════════════════════════════════════════════════════════════════
+     TRADITIONS: what the family stands for, the traditions and rituals
+     worth keeping, and things to remember for when the kids are older.
+
+     Saved in Family.store('traditions'), collection 'items', one entry each:
+       { title, text   (free text; line breaks are kept)
+         kind     'value' | 'tradition' | 'later' (for when the kids are older)
+         season   'christmas' | 'easter' | 'summer' | 'birthday' | 'week' | 'any'   (traditions only)
+         when     free text: "24 December", "age 6–9"…
+         status   'idea' (still talking about it) | 'ours' (decided)
+         ts, by   (added automatically) }
+     Every field but `title` may be missing: the page fills in the defaults.
+     Claude also adds entries straight into this table from chat, so keep these names.
+
+     This file is public (GitHub). The family's own words are NOT in here,
+     only in the database behind the sign-in. Keep it that way.
+
+     Link: …/traditions/#id=<id> opens one entry.
+═════════════════════════════════════════════════════════════════ -->
+
+<link rel="stylesheet" href="../../shared/family.css">
+<style>
+.bar-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:18px;}
+.chip{border:2px solid var(--line);background:#fff;color:var(--forest);border-radius:999px;padding:6px 12px;font-weight:800;font-size:.88rem;}
+.chip.on{background:var(--meadow);border-color:var(--meadow);color:#fff;}
+.sect{margin:0 0 28px;}
+.sect-head{display:flex;align-items:center;gap:10px;margin:0 0 4px;}
+.sect-head h2{margin:0;font-size:1.3rem;color:var(--forest);flex:1;}
+.sect .sub{color:var(--ink-soft);font-size:.9rem;margin:0 0 12px;}
+.season{font-size:1rem;color:var(--forest);margin:16px 0 8px;}
+
+/* one entry: tap the title to read it all */
+.entry{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);margin-bottom:10px;}
+.entry summary{list-style:none;cursor:pointer;padding:14px 16px;display:flex;align-items:center;gap:10px;}
+.entry summary::-webkit-details-marker{display:none;}
+.entry summary::after{content:"▾";color:var(--ink-soft);transition:.15s;}
+.entry[open] summary::after{transform:rotate(180deg);}
+.entry .t{flex:1;min-width:0;font-weight:800;line-height:1.3;word-break:break-word;}
+.entry .body{padding:0 16px 14px;}
+.entry .words{white-space:pre-wrap;line-height:1.55;word-break:break-word;margin-bottom:12px;}
+.pill{display:inline-block;font-size:.72rem;font-weight:800;padding:2px 9px;border-radius:999px;background:#eef0e8;color:var(--ink-soft);white-space:nowrap;}
+.pill.idea{background:#fff0c2;color:#806409;}
+.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+.acts .meta{margin-left:auto;}
+
+/* the add / edit box */
+dialog{border:none;border-radius:20px;padding:0;max-width:540px;width:calc(100% - 24px);box-shadow:var(--shadow-lg);background:var(--paper);color:var(--ink);}
+dialog::backdrop{background:rgba(60,65,56,.35);}
+dialog form{padding:20px;display:flex;flex-direction:column;gap:12px;}
+dialog h3{margin:0;color:var(--forest);}
+dialog label{font-weight:800;font-size:.82rem;color:var(--ink-soft);display:flex;flex-direction:column;gap:5px;}
+dialog .field{width:100%;}
+textarea.field{min-height:180px;resize:vertical;line-height:1.5;}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.dlg-acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;}
+.btn.danger{background:#fff;color:var(--blossom-deep);border:2px solid #f6d3de;margin-right:auto;}
+</style>
+</head>
+<body data-tool="traditions">
+
+<main class="wrap">
+  <div class="page-head">
+    <span class="emoji">🕯️</span><h1>Traditions</h1>
+    <span style="flex:1"></span>
+    <span id="sync" class="badge local">…</span>
+  </div>
+  <p class="hint">What matters to the family, and the things worth doing every year because of it. Tap one to read it.</p>
+  <div class="bar-row" id="chips"></div>
+  <div id="page"></div>
+</main>
+
+<!-- Add or edit one entry -->
+<dialog id="dlg">
+  <form method="dialog" id="form">
+    <h3 id="dlgTitle"></h3>
+    <label>Title<input class="field" name="title" required maxlength="120"></label>
+    <div class="two">
+      <label>What is it?<select class="field" name="kind"></select></label>
+      <label>Decided?<select class="field" name="status"></select></label>
+      <label id="seasonBox">Time of year<select class="field" name="season"></select></label>
+      <label>When (optional)<input class="field" name="when" maxlength="60" placeholder="e.g. 24 December, age 6–9"></label>
+    </div>
+    <label>In your own words<textarea class="field" name="text" placeholder="What you do, why it matters, what to say…"></textarea></label>
+    <div class="dlg-acts">
+      <button class="btn danger" type="button" id="del">🗑 Delete</button>
+      <button class="btn ghost" type="button" id="cancel">Cancel</button>
+      <button class="btn" value="save">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="../../site.js"></script>
+<script src="../../shared/family.js"></script>
+<script>
+const store = Family.store('traditions');
+const $ = s => document.querySelector(s);
+const esc = Family.esc;
+
+/* ───────── the choices (ids are what's saved, so don't rename them) ───────── */
+const KINDS = [
+  { id: 'value',     emoji: '🌳', name: 'Family values',             one: 'A family value', sub: 'What this home is about.' },
+  { id: 'tradition', emoji: '🕯️', name: 'Traditions & rituals',      one: 'A tradition or ritual', sub: 'The things to do again and again.' },
+  { id: 'later',     emoji: '🌱', name: 'For when the kids are older', one: 'For when the kids are older', sub: 'Conversations and ideas to come back to.' },
+];
+const SEASONS = [
+  { id: 'christmas', emoji: '🎄', name: 'Christmas' },
+  { id: 'easter',    emoji: '🐣', name: 'Easter' },
+  { id: 'summer',    emoji: '☀️', name: 'Summer' },
+  { id: 'birthday',  emoji: '🎂', name: 'Birthdays' },
+  { id: 'week',      emoji: '🏡', name: 'Every week' },
+  { id: 'any',       emoji: '✨', name: 'Any time' },
+];
+const STATUS = [
+  { id: 'idea', emoji: '💭', name: 'Still an idea' },
+  { id: 'ours', emoji: '💚', name: 'Yes, keeping it' },
+];
+// Look up a choice; anything missing or unknown falls back to the default.
+const pick = (list, id, fallback) => list.find(x => x.id === id) || list.find(x => x.id === fallback);
+const kindOf = it => pick(KINDS, it.kind, 'tradition');
+const seasonOf = it => pick(SEASONS, it.season, 'any');
+const statusOf = it => pick(STATUS, it.status, 'ours');
+
+/* ───────── what's on screen ───────── */
+let items = {}, loaded = false, show = 'all', editing = null;
+const open = new Set();                                   // entries unfolded on this screen
+const linked = new URLSearchParams(location.hash.slice(1)).get('id');
+if (linked) open.add(linked);
+
+store.ready.then(() => {
+  const cloud = store.mode === 'cloud';
+  $('#sync').className = 'badge ' + (cloud ? 'ok' : 'local');
+  $('#sync').textContent = cloud ? '☁️ Synced' : '📴 This device only';
+});
+store.watch('items', all => {
+  items = all;
+  draw();
+  if (!loaded && linked && items[linked]) document.querySelector(`[data-id="${CSS.escape(linked)}"]`)?.scrollIntoView({ block: 'center' });
+  if (Object.keys(items).length) loaded = true;
+});
+
+function entryHTML([id, it]) {
+  const idea = statusOf(it).id === 'idea';
+  return `<details class="entry" data-id="${esc(id)}"${open.has(id) ? ' open' : ''}>
+    <summary><span class="t">${esc(it.title || '(no title)')}</span>
+      ${idea ? '<span class="pill idea">💭 Idea</span>' : ''}</summary>
+    <div class="body">
+      ${it.when ? `<p style="margin:0 0 10px"><span class="pill">🗓️ ${esc(it.when)}</span></p>` : ''}
+      <div class="words">${esc(it.text || 'Nothing written yet.')}</div>
+      <div class="acts">
+        ${idea ? '<button class="btn sm" data-act="keep">💚 Keep this one</button>' : ''}
+        <button class="btn ghost sm" data-act="edit">✏️ Edit</button>
+        ${it.by ? `<span class="meta">Added by ${esc(it.by)}</span>` : ''}
+      </div>
+    </div></details>`;
+}
+
+function draw() {
+  $('#chips').innerHTML = [{ id: 'all', emoji: '📖', name: 'Everything' }, ...KINDS]
+    .map(k => `<button class="chip${show === k.id ? ' on' : ''}" data-show="${k.id}">${k.emoji} ${k.name}</button>`).join('');
+  const rows = Family.entries(items);
+  $('#page').innerHTML = KINDS.filter(k => show === 'all' || show === k.id).map(k => {
+    const mine = rows.filter(([, it]) => kindOf(it).id === k.id);
+    let list;
+    if (!mine.length) list = '<div class="card"><div class="empty">Nothing here yet.</div></div>';
+    else if (k.id === 'tradition') list = SEASONS.map(s => {      // traditions are sorted by time of year
+      const some = mine.filter(([, it]) => seasonOf(it).id === s.id);
+      return some.length ? `<h3 class="season">${s.emoji} ${s.name}</h3>${some.map(entryHTML).join('')}` : '';
+    }).join('');
+    else list = mine.map(entryHTML).join('');
+    return `<section class="sect"><div class="sect-head"><h2>${k.emoji} ${k.name}</h2>
+      <button class="btn sm" data-add="${k.id}" aria-label="Add to ${k.name}">＋ Add</button></div>
+      <p class="sub">${k.sub}</p>${list}</section>`;
+  }).join('');
+}
+
+/* ───────── clicks ───────── */
+$('#chips').onclick = e => { const b = e.target.closest('[data-show]'); if (b) { show = b.dataset.show; draw(); } };
+$('#page').addEventListener('click', e => {
+  const add = e.target.closest('[data-add]'), act = e.target.closest('[data-act]');
+  if (add) return edit(null, add.dataset.add);
+  if (!act) return;
+  const id = act.closest('.entry').dataset.id;
+  if (act.dataset.act === 'edit') edit(id);
+  else store.update('items', id, { status: 'ours' });
+});
+// Remember what's unfolded, so it stays open when the list is redrawn. ("toggle" doesn't bubble, hence `true`.)
+$('#page').addEventListener('toggle', e => {
+  const id = e.target.dataset?.id;
+  if (id) e.target.open ? open.add(id) : open.delete(id);
+}, true);
+
+/* ───────── the add / edit box ───────── */
+const f = $('#form').elements;
+const options = (list, label) => list.map(x => `<option value="${x.id}">${x.emoji} ${label(x)}</option>`).join('');
+f.kind.innerHTML = options(KINDS, k => k.one);
+f.season.innerHTML = options(SEASONS, s => s.name);
+f.status.innerHTML = options(STATUS, s => s.name);
+const seasonOnlyForTraditions = () => { $('#seasonBox').style.display = f.kind.value === 'tradition' ? '' : 'none'; };
+f.kind.onchange = seasonOnlyForTraditions;
+
+function edit(id, kind) {
+  editing = id;
+  const it = id ? items[id] : { kind, status: 'ours', season: 'any' };
+  if (!it) return;
+  $('#dlgTitle').textContent = id ? '✏️ Edit' : '＋ Add';
+  f.title.value = it.title || '';
+  f.text.value = it.text || '';
+  f.when.value = it.when || '';
+  f.kind.value = kindOf(it).id;
+  f.season.value = seasonOf(it).id;
+  f.status.value = statusOf(it).id;
+  $('#del').style.display = id ? '' : 'none';
+  seasonOnlyForTraditions();
+  $('#dlg').showModal();
+}
+$('#cancel').onclick = () => $('#dlg').close();
+$('#form').addEventListener('submit', () => {
+  const data = { title: f.title.value.trim(), text: f.text.value.trim(), when: f.when.value.trim(),
+    kind: f.kind.value, season: f.season.value, status: f.status.value };
+  if (!data.title) return;
+  if (editing) store.update('items', editing, data); else store.add('items', data);
+});
+$('#del').onclick = () => {
+  if (!confirm(`Delete “${items[editing]?.title}”? This can't be undone.`)) return;
+  store.remove('items', editing);
+  $('#dlg').close();
+};
+</script>
+</body>
+</html>
