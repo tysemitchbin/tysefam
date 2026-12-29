@@ -9,7 +9,8 @@
      HABITS: make a habit here, tick it here or on the iPhone widget.
 
      Saved in Family.store('habits'):
-       'habits'  { name, who (a person), goal (times a week, 7 = every day), archived, ts, by }
+       'habits'  { name, who (a person), goal, archived, ts, by }
+                 goal = times a week, on any days (7 = every day, 0 = no goal, just track the days)
        'log'     id = <habit id>--<year>
                  { habit, days: { 'YYYY-MM-DD': time it was ticked in ms, 0 = time not known } }
 
@@ -120,15 +121,15 @@ const today = () => key(new Date());
 const monday = day => { const [y, m, d] = day.split('-').map(Number); return shift(day, -((new Date(y, m - 1, d).getDay() + 6) % 7)); };
 const say = (day, how) => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-GB', how); };
 
-const GOALS = [7, 6, 5, 4, 3, 2, 1];
-const goalName = g => g === 7 ? 'Every day' : g === 1 ? 'Once a week' : `${g} times a week`;
+const GOALS = [7, 0, 6, 5, 4, 3, 2, 1];             // 0 = no goal
+const goalName = g => g === 0 ? 'No goal, just track' : g === 7 ? 'Every day' : g === 1 ? 'Once a week, any day' : `${g} times a week, any days`;
 document.querySelectorAll('#newGoal, [name=goal]').forEach(s => {
   s.innerHTML = GOALS.map(g => `<option value="${g}">${goalName(g)}</option>`).join('');
 });
 
 /* ───────── what's on screen ───────── */
-let habits = {}, log = {}, person = Family.me(), week = monday(today()), editing = null;
-const goalOf = h => Math.min(7, Math.max(1, Number(h.goal) || 7));
+let habits = {}, log = {}, person = Family.me(), end = today(), editing = null;
+const goalOf = h => Math.min(7, Math.max(0, Number(h.goal ?? 7)));
 const rowId = (id, day) => `${id}--${day.slice(0, 4)}`;
 const doneOn = (id, day) => day in (log[rowId(id, day)]?.days || {});
 const weekCount = (id, mon) => [0, 1, 2, 3, 4, 5, 6].filter(i => doneOn(id, shift(mon, i))).length;
@@ -136,6 +137,7 @@ const weekCount = (id, mon) => [0, 1, 2, 3, 4, 5, 6].filter(i => doneOn(id, shif
 // Every-day habits count days in a row, the others count weeks in a row that reached the goal.
 // Today (or this week) doesn't break the run while there's still time to do it.
 function run(id, goal) {
+  if (!goal) return '';
   let n = 0;
   if (goal === 7) {
     let day = today();
@@ -147,6 +149,16 @@ function run(id, goal) {
   if (weekCount(id, mon) < goal) mon = shift(mon, -7);
   while (weekCount(id, mon) >= goal) { n++; mon = shift(mon, -7); }
   return n > 1 ? `🔥 ${n} weeks in a row` : '';
+}
+
+// For habits with no goal: when it last happened, and how often lately.
+const allDays = id => Object.values(log).filter(l => l.habit === id).flatMap(l => Object.keys(l.days || {})).sort();
+function lately(id) {
+  const days = allDays(id), last = days.at(-1);
+  if (!last) return 'No days yet';
+  const ago = Math.round((new Date(today() + 'T12:00') - new Date(last + 'T12:00')) / 86400000);
+  const month = days.filter(d => d > shift(today(), -30)).length;
+  return `Last: ${ago <= 0 ? 'today' : ago === 1 ? 'yesterday' : ago + ' days ago'} · ${month} ${month === 1 ? 'day' : 'days'} in the last 30`;
 }
 
 store.ready.then(() => {
@@ -163,32 +175,34 @@ store.watch('log', all => { log = all; draw(); });
 let lastDay = today();
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || lastDay === today()) return;
-  if (week === monday(lastDay)) week = monday(today());
+  if (end === lastDay) end = today();
   lastDay = today(); draw();
 });
 
 function habitHTML([id, h]) {
-  const goal = goalOf(h), n = weekCount(id, week), now = today();
+  const goal = goalOf(h), now = today();   // the seven days on screen end on `end`, so today is always the last one
   const days = [0, 1, 2, 3, 4, 5, 6].map(i => {
-    const day = shift(week, i), done = doneOn(id, day), at = log[rowId(id, day)]?.days?.[day];
+    const day = shift(end, i - 6), done = doneOn(id, day), at = log[rowId(id, day)]?.days?.[day];
     const when = done && at ? new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
-    return `<button class="day${done ? ' done' : ''}${day === now ? ' today' : ''}" data-day="${day}"${day > now ? ' disabled' : ''}
+    return `<button class="day${done ? ' done' : ''}${day === now ? ' today' : ''}" data-day="${day}"
       aria-pressed="${done}" aria-label="${say(day, { weekday: 'long', day: 'numeric', month: 'long' })}${done ? ', done' + (when ? ' ' + when : '') : ''}"${when ? ` title="Done at ${when}"` : ''}>
       ${say(day, { weekday: 'narrow' })}<b>${done ? '✓' : Number(day.slice(8))}</b></button>`;
   }).join('');
-  const streak = week === monday(now) ? run(id, goal) : '';
+  const shown = [0, 1, 2, 3, 4, 5, 6].filter(i => doneOn(id, shift(end, i - 6))).length, streak = run(id, goal);
+  const line = end !== now ? `${shown} ${shown === 1 ? 'day' : 'days'} in these 7`
+    : goal ? `${weekCount(id, monday(now))} of ${goal} this week (Mon–Sun)${streak ? ' · ' + streak : ''}` : lately(id);
   return `<div class="card habit" data-id="${esc(id)}">
     <div class="top"><span class="name">${esc(h.name)}</span><button class="edit" aria-label="Edit ${esc(h.name)}">✏️</button></div>
     <div class="days">${days}</div>
-    <div class="foot-line">${n} of ${goal} this week${streak ? ' · ' + streak : ''}</div></div>`;
+    <div class="foot-line">${line}</div></div>`;
 }
 
 function draw() {
-  const now = monday(today());
+  const now = today();
   $('#people').innerHTML = [...new Set([Family.me(), ...SITE.people])]
     .map(p => `<button class="chip${p === person ? ' on' : ''}" data-who="${esc(p)}">${p === Family.me() ? 'Mine' : esc(p)}</button>`).join('');
-  $('#weekName').textContent = week === now ? 'This week' : `${say(week, { day: 'numeric', month: 'short' })} – ${say(shift(week, 6), { day: 'numeric', month: 'short' })}`;
-  $('#next').disabled = week >= now;
+  $('#weekName').textContent = end === now ? 'Last 7 days' : `${say(shift(end, -6), { day: 'numeric', month: 'short' })} – ${say(end, { day: 'numeric', month: 'short' })}`;
+  $('#next').disabled = end >= now;
   $('#add').hidden = person !== Family.me();
   $('#add').style.display = $('#add').hidden ? 'none' : '';
   const mine = Family.entries(habits).filter(([, h]) => h.who === person);
@@ -215,8 +229,8 @@ async function mark(id, day, done) {
 
 /* ───────── clicks ───────── */
 $('#people').onclick = e => { const b = e.target.closest('[data-who]'); if (b) { person = b.dataset.who; draw(); } };
-$('#prev').onclick = () => { week = shift(week, -7); draw(); };
-$('#next').onclick = () => { week = shift(week, 7); draw(); };
+$('#prev').onclick = () => { end = shift(end, -7); draw(); };
+$('#next').onclick = () => { end = shift(end, 7); draw(); };
 $('#page').onclick = e => {
   const day = e.target.closest('.day'), edit = e.target.closest('.edit'), back = e.target.closest('[data-resume]');
   if (back) return store.update('habits', back.dataset.resume, { archived: false });

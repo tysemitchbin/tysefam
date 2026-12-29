@@ -209,7 +209,8 @@ code readable and commented for a non-expert.
   room is wall. Collection `layouts` = `{plan, name, items, swings, saved}` (items' x/y are their middle; `saved` is a
   time, and an older copy arriving late is ignored). `fixtures` are copied into a layout when it's first made.
 - `tools/habits/`: habits per person, ticked on the page or on Mitch's iPhone widget (a Claude Home Screen widget; its code is a
-  private Claude artifact, not in this repo). Tool `habits`: `habits` `{name, who, goal (times a week, 7 = every day), archived}`,
+  private Claude artifact, not in this repo). Tool `habits`: `habits` `{name, who, goal (times a week on any days, 7 = every day,
+  0 = no goal, just track), archived}`,
   `log` (id = `<habit id>--<year>`) `{habit, days: {'YYYY-MM-DD': ms, 0 = time unknown}}`. Ticks go through the `habit_mark` RPC
   (`supabase/habits.sql`), which changes one day only, so page and widget don't overwrite each other. The widget is linked with a
   6-digit code typed on the page (`habit_widgets` keeps only a hash of its secret) and talks to the `habits` edge function

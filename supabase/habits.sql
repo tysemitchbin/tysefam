@@ -3,7 +3,7 @@
 -- Safe to run again.
 --
 -- The habits themselves are in family_items, tool 'habits':
---   collection 'habits'  { name, who, goal (times a week, 7 = every day), icon, archived }
+--   collection 'habits'  { name, who, goal (times a week, 7 = every day, 0 = none), icon, archived }
 --   collection 'log'     id = <habit id>--<year>, { habit, days: { 'YYYY-MM-DD': time in ms, 0 = time unknown } }
 --
 -- The widget can't sign in with a password, so it is linked once with a code:
