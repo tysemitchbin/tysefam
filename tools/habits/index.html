@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Habits</title>
+
+<!-- ════════════════════════════════════════════════════════════════
+     HABITS: make a habit here, tick it here or on the iPhone widget.
+
+     Saved in Family.store('habits'):
+       'habits'  { name, who (a person), goal (times a week, 7 = every day), archived, ts, by }
+       'log'     id = <habit id>--<year>
+                 { habit, days: { 'YYYY-MM-DD': time it was ticked in ms, 0 = time not known } }
+
+     Ticks go through the database function habit_mark (supabase/habits.sql), which changes only
+     that one day, so the page and the widget never overwrite each other.
+
+     The widget is linked with a 6-digit code (the "iPhone widget" box at the bottom). It talks to the
+     edge function supabase/functions/habits/. Link: …/habits/#link=123456 fills in the code.
+═════════════════════════════════════════════════════════════════ -->
+
+<link rel="stylesheet" href="../../shared/family.css">
+<style>
+.bar-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:16px;}
+.chip{border:2px solid var(--line);background:#fff;color:var(--forest);border-radius:999px;padding:6px 12px;font-weight:800;font-size:.88rem;}
+.chip.on{background:var(--meadow-deep);border-color:var(--meadow-deep);color:#fff;}
+.week{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-weight:800;color:var(--forest);}
+.week span{flex:1;text-align:center;}
+.week button{border:2px solid var(--line);background:#fff;border-radius:12px;width:44px;height:40px;font-weight:800;color:var(--forest);}
+.week button:disabled{opacity:.35;cursor:default;}
+
+/* one habit: name on top, seven days to tap under it */
+.habit{padding:14px 16px;margin-bottom:12px;}
+.habit .top{display:flex;align-items:center;gap:8px;margin-bottom:10px;}
+.habit .name{flex:1;min-width:0;font-weight:800;font-size:1.05rem;line-height:1.3;word-break:break-word;}
+.habit .edit{border:none;background:none;font-size:1rem;padding:8px;border-radius:10px;}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;}
+.day{border:2px solid var(--line);background:#fff;border-radius:12px;padding:6px 0 7px;font-weight:800;color:var(--ink-soft);
+  font-size:.74rem;display:flex;flex-direction:column;align-items:center;gap:2px;}
+.day b{font-size:1rem;color:var(--ink);}
+.day.today{border-color:var(--meadow-deep);}
+.day.done{background:var(--meadow-deep);border-color:var(--meadow-deep);color:#fff;}
+.day.done b{color:#fff;}
+.day:disabled{opacity:.4;cursor:default;}
+.habit .foot-line{margin-top:9px;font-size:.86rem;color:var(--ink-soft);font-weight:700;}
+
+.addrow select{flex:0 0 auto;}
+@media(max-width:520px){.addrow{flex-wrap:wrap;}.addrow input{flex:1 1 100%;}.addrow select{flex:1;}}
+.linked{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px dashed var(--line);}
+.linked span{flex:1;}
+.msg{font-weight:700;margin:0 0 10px;}
+
+dialog{border:none;border-radius:20px;padding:0;max-width:440px;width:calc(100% - 24px);box-shadow:var(--shadow-lg);background:var(--paper);color:var(--ink);}
+dialog::backdrop{background:rgba(60,65,56,.35);}
+dialog form{padding:20px;display:flex;flex-direction:column;gap:12px;}
+dialog h3{margin:0;color:var(--forest);}
+dialog label{font-weight:800;font-size:.82rem;color:var(--ink-soft);display:flex;flex-direction:column;gap:5px;}
+.dlg-acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;}
+.btn.danger{background:#fff;color:#b4486a;border:2px solid #f6d3de;margin-right:auto;}
+</style>
+</head>
+<body data-tool="habits">
+
+<main class="wrap" style="max-width:640px">
+  <div class="page-head">
+    <span class="emoji">✅</span><h1>Habits</h1>
+    <span style="flex:1"></span>
+    <span id="sync" class="badge local">…</span>
+  </div>
+  <div class="bar-row" id="people"></div>
+
+  <form class="addrow" id="add">
+    <input id="newName" placeholder="New habit, e.g. Stretch 10 minutes" maxlength="40" required aria-label="New habit" />
+    <select id="newGoal" aria-label="How often"></select>
+    <button class="btn">Add</button>
+  </form>
+
+  <div class="week">
+    <button id="prev" aria-label="Week before">‹</button><span id="weekName"></span><button id="next" aria-label="Week after">›</button>
+  </div>
+  <div id="page"></div>
+
+  <div class="card" id="widgetBox" style="margin-top:26px">
+    <h3>📱 iPhone widget</h3>
+    <p class="msg" id="linkMsg" role="status"></p>
+    <p style="margin:0 0 12px;line-height:1.45">Tap <b>Connect</b> on the widget and type the code it shows. The widget then shows and ticks your habits. Only enter a code you see on your own phone.</p>
+    <form class="addrow" id="link" style="flex-wrap:nowrap">
+      <input id="code" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="6-digit code" required aria-label="Code from the widget" style="flex:1" />
+      <button class="btn">Connect</button>
+    </form>
+    <div id="linked"></div>
+  </div>
+</main>
+
+<dialog id="dlg">
+  <form method="dialog" id="form">
+    <h3>✏️ Edit habit</h3>
+    <label>Name<input class="field" name="name" required maxlength="40"></label>
+    <label>How often<select class="field" name="goal"></select></label>
+    <div class="dlg-acts">
+      <button class="btn danger" type="button" id="del">🗑 Delete</button>
+      <button class="btn ghost" type="button" id="stop"></button>
+      <button class="btn" value="save">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="../../site.js"></script>
+<script src="../../shared/family.js"></script>
+<script>
+const store = Family.store('habits');
+const $ = s => document.querySelector(s);
+const esc = Family.esc;
+
+/* ───────── days: always the text 'YYYY-MM-DD' in this device's own time ───────── */
+const key = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const shift = (day, n) => { const [y, m, d] = day.split('-').map(Number); return key(new Date(y, m - 1, d + n)); };
+const today = () => key(new Date());
+const monday = day => { const [y, m, d] = day.split('-').map(Number); return shift(day, -((new Date(y, m - 1, d).getDay() + 6) % 7)); };
+const say = (day, how) => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-GB', how); };
+
+const GOALS = [7, 6, 5, 4, 3, 2, 1];
+const goalName = g => g === 7 ? 'Every day' : g === 1 ? 'Once a week' : `${g} times a week`;
+document.querySelectorAll('#newGoal, [name=goal]').forEach(s => {
+  s.innerHTML = GOALS.map(g => `<option value="${g}">${goalName(g)}</option>`).join('');
+});
+
+/* ───────── what's on screen ───────── */
+let habits = {}, log = {}, person = Family.me(), week = monday(today()), editing = null;
+const goalOf = h => Math.min(7, Math.max(1, Number(h.goal) || 7));
+const rowId = (id, day) => `${id}--${day.slice(0, 4)}`;
+const doneOn = (id, day) => day in (log[rowId(id, day)]?.days || {});
+const weekCount = (id, mon) => [0, 1, 2, 3, 4, 5, 6].filter(i => doneOn(id, shift(mon, i))).length;
+
+// Every-day habits count days in a row, the others count weeks in a row that reached the goal.
+// Today (or this week) doesn't break the run while there's still time to do it.
+function run(id, goal) {
+  let n = 0;
+  if (goal === 7) {
+    let day = today();
+    if (!doneOn(id, day)) day = shift(day, -1);
+    while (doneOn(id, day)) { n++; day = shift(day, -1); }
+    return n > 1 ? `🔥 ${n} days in a row` : '';
+  }
+  let mon = monday(today());
+  if (weekCount(id, mon) < goal) mon = shift(mon, -7);
+  while (weekCount(id, mon) >= goal) { n++; mon = shift(mon, -7); }
+  return n > 1 ? `🔥 ${n} weeks in a row` : '';
+}
+
+store.ready.then(() => {
+  const cloud = store.mode === 'cloud';
+  $('#sync').className = 'badge ' + (cloud ? 'ok' : 'local');
+  $('#sync').textContent = cloud ? '☁️ Synced' : '📴 This device only';
+  person = Family.me();
+  if (cloud) { drawLinked(); useCodeInAddress(); } else $('#widgetBox').hidden = true;
+  draw();
+});
+store.watch('habits', all => { habits = all; draw(); });
+store.watch('log', all => { log = all; draw(); });
+// Left open overnight? Move on to the new day when it's looked at again.
+let lastDay = today();
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || lastDay === today()) return;
+  if (week === monday(lastDay)) week = monday(today());
+  lastDay = today(); draw();
+});
+
+function habitHTML([id, h]) {
+  const goal = goalOf(h), n = weekCount(id, week), now = today();
+  const days = [0, 1, 2, 3, 4, 5, 6].map(i => {
+    const day = shift(week, i), done = doneOn(id, day), at = log[rowId(id, day)]?.days?.[day];
+    const when = done && at ? new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+    return `<button class="day${done ? ' done' : ''}${day === now ? ' today' : ''}" data-day="${day}"${day > now ? ' disabled' : ''}
+      aria-pressed="${done}" aria-label="${say(day, { weekday: 'long', day: 'numeric', month: 'long' })}${done ? ', done' + (when ? ' ' + when : '') : ''}"${when ? ` title="Done at ${when}"` : ''}>
+      ${say(day, { weekday: 'narrow' })}<b>${done ? '✓' : Number(day.slice(8))}</b></button>`;
+  }).join('');
+  const streak = week === monday(now) ? run(id, goal) : '';
+  return `<div class="card habit" data-id="${esc(id)}">
+    <div class="top"><span class="name">${esc(h.name)}</span><button class="edit" aria-label="Edit ${esc(h.name)}">✏️</button></div>
+    <div class="days">${days}</div>
+    <div class="foot-line">${n} of ${goal} this week${streak ? ' · ' + streak : ''}</div></div>`;
+}
+
+function draw() {
+  const now = monday(today());
+  $('#people').innerHTML = [...new Set([Family.me(), ...SITE.people])]
+    .map(p => `<button class="chip${p === person ? ' on' : ''}" data-who="${esc(p)}">${p === Family.me() ? 'Mine' : esc(p)}</button>`).join('');
+  $('#weekName').textContent = week === now ? 'This week' : `${say(week, { day: 'numeric', month: 'short' })} – ${say(shift(week, 6), { day: 'numeric', month: 'short' })}`;
+  $('#next').disabled = week >= now;
+  $('#add').hidden = person !== Family.me();
+  $('#add').style.display = $('#add').hidden ? 'none' : '';
+  const mine = Family.entries(habits).filter(([, h]) => h.who === person);
+  const active = mine.filter(([, h]) => !h.archived), stopped = mine.filter(([, h]) => h.archived);
+  $('#page').innerHTML = (active.map(habitHTML).join('') || '<div class="card"><div class="empty"><span class="big">🌱</span>No habits yet.</div></div>')
+    + (stopped.length ? `<div class="bar-row"><span class="meta">Paused:</span>${stopped.map(([id, h]) =>
+        `<button class="chip" data-resume="${esc(id)}">${esc(h.name)} ↩︎</button>`).join('')}</div>` : '');
+}
+
+/* ───────── ticking a day ───────── */
+async function mark(id, day, done) {
+  const at = done && day === today() ? Date.now() : 0;       // the time is only known for today
+  const row = rowId(id, day), days = { ...(log[row]?.days || {}) };
+  if (done) days[day] = at; else delete days[day];
+  if (store.mode !== 'cloud') return store.set('log', row, { habit: id, days });
+  log[row] = { habit: id, days }; draw();                    // show it straight away, then save
+  const sb = await Family.client();
+  const { error } = await sb.rpc('habit_mark', { p_habit: id, p_date: day, p_done: done, p_at: at });
+  if (error) {
+    if (done) delete log[row].days[day]; else log[row].days[day] = 0;
+    draw(); alert('Sorry, that didn\'t save: ' + error.message);
+  }
+}
+
+/* ───────── clicks ───────── */
+$('#people').onclick = e => { const b = e.target.closest('[data-who]'); if (b) { person = b.dataset.who; draw(); } };
+$('#prev').onclick = () => { week = shift(week, -7); draw(); };
+$('#next').onclick = () => { week = shift(week, 7); draw(); };
+$('#page').onclick = e => {
+  const day = e.target.closest('.day'), edit = e.target.closest('.edit'), back = e.target.closest('[data-resume]');
+  if (back) return store.update('habits', back.dataset.resume, { archived: false });
+  const id = e.target.closest('.habit')?.dataset.id;
+  if (day) mark(id, day.dataset.day, !doneOn(id, day.dataset.day));
+  else if (edit) openEdit(id);
+};
+$('#add').onsubmit = e => {
+  e.preventDefault();
+  const name = $('#newName').value.trim();
+  if (!name) return;
+  store.add('habits', { name, goal: Number($('#newGoal').value), who: Family.me(), archived: false });
+  $('#newName').value = '';
+};
+
+const f = $('#form').elements;
+function openEdit(id) {
+  editing = id;
+  f.name.value = habits[id].name;
+  f.goal.value = goalOf(habits[id]);
+  $('#stop').textContent = '⏸ Pause';
+  $('#dlg').showModal();
+}
+$('#form').onsubmit = () => {
+  const name = f.name.value.trim();
+  if (name) store.update('habits', editing, { name, goal: Number(f.goal.value) });
+};
+$('#stop').onclick = () => { store.update('habits', editing, { archived: true }); $('#dlg').close(); };
+$('#del').onclick = async () => {
+  if (!confirm(`Delete “${habits[editing]?.name}” and all its ticks? This can't be undone. (Pause keeps them.)`)) return;
+  const id = editing;
+  $('#dlg').close();
+  for (const [row, l] of Object.entries(log)) if (l.habit === id) await store.remove('log', row);
+  store.remove('habits', id);
+};
+
+/* ───────── linking the iPhone widget ───────── */
+function useCodeInAddress() {
+  const code = new URLSearchParams(location.hash.slice(1)).get('link');
+  if (!/^\d{6}$/.test(code || '')) return;
+  $('#code').value = code;                                   // filled in, but still needs a tap on Connect
+  $('#widgetBox').scrollIntoView({ block: 'center' });
+  history.replaceState(null, '', location.pathname);
+}
+async function drawLinked() {
+  const { data } = await (await Family.client()).rpc('habit_widget_list');
+  $('#linked').innerHTML = (data || []).map(w => `<div class="linked"><span>✅ Widget connected ${new Date(w.linked_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+    <button class="btn ghost sm" data-unlink="${esc(w.id)}">Disconnect</button></div>`).join('');
+}
+$('#link').onsubmit = async e => {
+  e.preventDefault();
+  $('#linkMsg').textContent = 'Connecting…';
+  const { error } = await (await Family.client()).rpc('habit_widget_link', { p_code: $('#code').value });
+  $('#linkMsg').textContent = error ? error.message : 'Connected. Go back to the widget and tap Check.';
+  if (!error) { $('#code').value = ''; drawLinked(); }
+};
+$('#linked').onclick = async e => {
+  const b = e.target.closest('[data-unlink]');
+  if (!b || !confirm('Disconnect this widget? It stops showing your habits.')) return;
+  await (await Family.client()).rpc('habit_widget_unlink', { p_id: b.dataset.unlink });
+  drawLinked();
+};
+</script>
+</body>
+</html>

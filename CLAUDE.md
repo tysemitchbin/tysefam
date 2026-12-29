@@ -208,6 +208,13 @@ code readable and commented for a non-expert.
   windows, stairs, outside, dims [x1,y1,x2,y2, 1 = worked out], thick [x,y,cm], fixtures}`. Anything inside a hull that isn't a
   room is wall. Collection `layouts` = `{plan, name, items, swings, saved}` (items' x/y are their middle; `saved` is a
   time, and an older copy arriving late is ignored). `fixtures` are copied into a layout when it's first made.
+- `tools/habits/`: habits per person, ticked on the page or on Mitch's iPhone widget (a Claude Home Screen widget; its code is a
+  private Claude artifact, not in this repo). Tool `habits`: `habits` `{name, who, goal (times a week, 7 = every day), archived}`,
+  `log` (id = `<habit id>--<year>`) `{habit, days: {'YYYY-MM-DD': ms, 0 = time unknown}}`. Ticks go through the `habit_mark` RPC
+  (`supabase/habits.sql`), which changes one day only, so page and widget don't overwrite each other. The widget is linked with a
+  6-digit code typed on the page (`habit_widgets` keeps only a hash of its secret) and talks to the `habits` edge function
+  (verify_jwt OFF: it checks the widget's own secret, and only ever reaches the linked person's habits). Keep the function's
+  answers (`linked`, `waiting`, `habits[].id/name/goal/days`) as they are, or the widget breaks.
 - `tools/traditions/`: family values, traditions and things to remember for when the kids are older. Tool `traditions`,
   collection `items` `{title, text, kind: value|tradition|later, season: christmas|easter|summer|birthday|week|any (traditions
   only), when (free text), status: idea|ours}`. The family's words live only in the database, never in this public repo.

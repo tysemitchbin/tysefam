@@ -98,6 +98,14 @@ window.SITE = {
       color: 'meadow'
     },
     {
+      id: 'habits',
+      group: 'me',
+      name: 'Habits',
+      emoji: '✅',
+      description: 'Make a habit, tick the days you do it, and keep up with it from the iPhone widget.',
+      color: 'meadow'
+    },
+    {
       id: 'trx',
       group: 'me',
       name: 'TRX Training',
